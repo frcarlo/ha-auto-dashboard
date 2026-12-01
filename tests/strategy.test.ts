@@ -318,10 +318,12 @@ describe('groups by function and now playing', () => {
       [['custom:ad-now-playing', 'custom:ad-scenes'], undefined, 'center'],
       [['custom:ad-school', 'custom:ad-school'], undefined, undefined],
     ])
-    // Without scenes now playing stands alone
-    const none = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['scene'] }, createHass(true))
-    const top = (none.views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
-    expect(top.some(c => c.type === 'custom:ad-now-playing')).toBe(true)
+    // Without scenes the row keeps the good-night button; without that too, now playing stands alone
+    const top = async (config: Record<string, unknown>) => ((await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['scene'], ...config }, createHass(true)))
+      .views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
+    const night = (await top({})).find(c => c.type === 'custom:ad-row' && c.cards[1]?.type === 'custom:ad-scenes')
+    expect(night?.cards[1]).toMatchObject({ entities: [], good_night: {} })
+    expect((await top({ good_night: false })).some(c => c.type === 'custom:ad-now-playing')).toBe(true)
   })
 })
 

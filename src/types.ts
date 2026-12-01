@@ -292,6 +292,11 @@ export interface StrategyConfig extends Look {
   co2_limit?: number
   /** Humidity in % from which a room gets the airing chip, 70 by default */
   humidity_limit?: number
+  /**
+   * The good-night check behind a button in Home's scenes row: what is still on or open, then the night scene
+   * (a scene, script, helper or switch) and the alarm (the only panel in the rooms when unset); false removes it
+   */
+  good_night?: false | { scene?: string; alarm?: string; alarm_mode?: 'armed_home' | 'armed_night' | 'armed_away' }
   /** The face after a while without a touch; per user under users */
   face?: FaceConfig
   /** Options for the kiosk-mode plugin (hide HA's header and sidebar), passed on to it as they are */

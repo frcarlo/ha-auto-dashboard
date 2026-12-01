@@ -21,6 +21,7 @@ import { glassBackground, imageBackground, isHexColor, pageBackground } from './
 import { printers } from './printers'
 import type { NavItem } from './cards/nav-bar'
 import type { SearchSettings } from './search'
+import type { GoodNightSettings } from './good-night'
 import type { FaceSettings } from './cards/face'
 import type { AreaRegistryEntry, CardSlot, HassEntity, HomeAssistant, OwnCardsPage, PagePath, StrategyConfig } from './types'
 
@@ -341,9 +342,20 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const moreInfoRules = config.more_info && typeof config.more_info === 'object' && Object.keys(config.more_info).length ? config.more_info : undefined
   const moreInfo: MoreInfoSettings | undefined = musicPlayers.length || moreInfoRules
     ? { players: musicPlayers, ...(moreInfoRules ? { rules: moreInfoRules } : {}) } : undefined
+  // The good-night check: the dashboard's rooms and filters, the night scene and the alarm; its button opens it from Home
+  const night = config.good_night === false ? undefined : config.good_night ?? {}
+  const goodNight: GoodNightSettings | undefined = night ? {
+    ...(areaIds ? { areas: areaIds } : {}),
+    ...(Object.values(hide).some(v => v?.length) ? { hide } : {}),
+    ...(night.scene ? { scene: night.scene } : {}),
+    ...(night.alarm ? { alarm: night.alarm } : {}),
+    ...(night.alarm_mode ? { alarm_mode: night.alarm_mode } : {}),
+    ...(appliances.length ? { appliances } : {}),
+  } : undefined
   const nav = fullWidth([{
     type: 'custom:ad-nav-bar', items: navItems.filter(i => !ownHidden.has(i.path)), position, ...(config.ha_colors === false ? { ha_colors: false } : {}),
-    ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), ...(moreInfo ? { more_info: moreInfo } : {}), ...look,
+    ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), ...(moreInfo ? { more_info: moreInfo } : {}),
+    ...(goodNight ? { good_night: goodNight } : {}), ...look,
   }])
   // The nav card also reserves room for the floating bar, so it goes where the bar sits
   const withNav = (sections: Section[]) => position === 'top' ? [nav, ...sections] : [...sections, nav]
@@ -454,7 +466,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         // Now playing hides itself while nothing plays
         ...side([
           { type: 'custom:ad-now-playing', ...scopeOpts },
-          ...(scenes.length ? [{ type: 'custom:ad-scenes', entities: scenes.map(e => e.entity_id), ...look }] : []),
+          // The night scene is behind the good-night button, which leads the row
+          ...(scenes.length || goodNight ? [{
+            type: 'custom:ad-scenes', entities: scenes.map(e => e.entity_id).filter(id => id !== goodNight?.scene),
+            ...(goodNight ? { good_night: goodNight } : {}), ...look,
+          }] : []),
         ], { align: 'center' }),
         // Each shows only while its appliance runs, waits to be emptied or needs someone
         ...appliances.map(a => applianceCard(a, true)),

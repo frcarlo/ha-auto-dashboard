@@ -522,6 +522,13 @@ export class AdStrategyEditor extends LitElement {
   }
 
   /** Without a label when the block's heading already says it */
+  /** The good-night settings with one value changed; an empty object goes, as it means the defaults */
+  private night(change: Record<string, string | undefined>) {
+    const current = this.config?.good_night || {}
+    const next = Object.fromEntries(Object.entries({ ...current, ...change }).filter(([, v]) => v !== undefined && v !== ''))
+    return Object.keys(next).length ? next : undefined
+  }
+
   private field(label: string, content: TemplateResult, hint?: string) {
     return html`<div class="field">${label ? html`<span class="label">${label}</span>` : nothing}${content}${hint ? html`<span class="hint">${hint}</span>` : nothing}</div>`
   }
@@ -629,6 +636,16 @@ export class AdStrategyEditor extends LitElement {
             <button aria-pressed=${(c.co2_limit ?? CO2_LIMIT) === n} @click=${() => this.change({ co2_limit: n === CO2_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}
           ${humiditySensors(this.hass!, Object.keys(this.hass!.states)).length && !c.hide_chips?.includes('co2') ? this.field(this.l('ed.humidity_limit'), html`<div class="seg" role="group">${HUMIDITY_LIMITS.map(n => html`
             <button aria-pressed=${(c.humidity_limit ?? HUMIDITY_LIMIT) === n} @click=${() => this.change({ humidity_limit: n === HUMIDITY_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}`)}
+        ${this.section('mdi:weather-night', this.l('night.title'), html`
+          ${this.toggle(this.l('ed.night_on'), c.good_night !== false, on => this.change({ good_night: on ? undefined : false }))}
+          ${c.good_night === false ? nothing : html`
+            ${this.field(this.l('ed.night_scene'), this.singleEntityPicker((c.good_night || undefined)?.scene, ['scene', 'script', 'input_boolean', 'switch'],
+              scene => this.change({ good_night: this.night({ scene }) })), this.l('ed.night_scene_hint'))}
+            ${this.field(this.l('ed.night_alarm'), this.singleEntityPicker((c.good_night || undefined)?.alarm, 'alarm_control_panel',
+              alarm => this.change({ good_night: this.night({ alarm }) })), this.l('ed.night_alarm_hint'))}
+            ${this.field(this.l('ed.night_mode'), html`<div class="seg" role="group">${(['auto', 'armed_night', 'armed_home'] as const).map(m => html`
+              <button aria-pressed=${((c.good_night || undefined)?.alarm_mode ?? 'auto') === m}
+                @click=${() => this.change({ good_night: this.night({ alarm_mode: m === 'auto' ? undefined : m }) })}>${this.l(m === 'auto' ? 'ed.night_mode_auto' : `night.mode_${m}`)}</button>`)}</div>`)}`}`)}
         ${c.hide_domains?.includes('weather') ? nothing : this.section('mdi:weather-partly-cloudy', this.l('ed.weather'), html`
           ${this.field(this.l('ed.weather_entity'), this.singleEntityPicker(c.weather_entity, 'weather', weather_entity => this.change({ weather_entity })), this.l('ed.weather_hint'))}
           ${this.field(this.l('ed.sensors'), html`<div class="sensors">${WEATHER_SENSORS.map(([key, classes]) => html`
