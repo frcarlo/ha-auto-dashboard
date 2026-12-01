@@ -73,6 +73,7 @@ export class AdStrategyEditor extends LitElement {
     users: { state: true },
     labels: { state: true },
     tab: { state: true },
+    activeSec: { state: true },
     tool: { state: true },
     roomArea: { state: true },
     cardsPage: { state: true },
@@ -88,6 +89,10 @@ export class AdStrategyEditor extends LitElement {
   users: HaUser[] = []
   labels: HaLabel[] = []
   tab: Tab = 'look'
+  /** The section the index on the left marks: the one at the top of what is in view */
+  activeSec = 0
+  /** The tab's sections as the render met them, for the index */
+  private secs: { icon: string; title: string }[] = []
   /** What a tap on a room does in the house tab */
   tool: Tool = 'hide'
   /** Room being edited on the room pages tab */
@@ -106,7 +111,7 @@ export class AdStrategyEditor extends LitElement {
 
   static styles = [houseStyles, css`
     :host {
-      display: block;
+      display: block; container-type: inline-size;
       color: var(--primary-text-color, #e5e7eb);
       --ad-accent: var(--primary-color, #6366f1);
       --ad-line: var(--divider-color, rgba(127, 127, 127, 0.25));
@@ -191,6 +196,23 @@ export class AdStrategyEditor extends LitElement {
     .tab[aria-selected=true] { color: var(--ad-accent); border-bottom-color: var(--ad-accent); }
     .tab:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: -2px; }
     .tool-hint { min-height: 2.8em; }
+    /* The index of the tab's sections, beside them where there is room; narrow editors keep the plain column */
+    .index { display: none; }
+    @container (min-width: 720px) {
+      .layout.indexed { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+      .index { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 8px; }
+    }
+    .index-item {
+      all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px;
+      font-size: 13px; line-height: 1.3; color: var(--secondary-text-color, #94a3b8);
+    }
+    .index-item ha-icon { --mdc-icon-size: 18px; flex: none; opacity: 0.8; }
+    .index-item:hover { color: var(--primary-text-color, inherit); background: color-mix(in srgb, var(--primary-text-color, #fff) 6%, transparent); }
+    .index-item[aria-current=true] { color: var(--ad-accent); font-weight: 600; background: color-mix(in srgb, var(--ad-accent) 14%, transparent); }
+    .index-item[aria-current=true] ha-icon { opacity: 1; }
+    .index-item:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: -2px; }
+    .sec { scroll-margin-top: 12px; }
+    .sec h3:focus { outline: none; }
     .summary { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; }
     .summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
     .summary b { font-weight: 600; }
@@ -217,7 +239,51 @@ export class AdStrategyEditor extends LitElement {
     }
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    document.removeEventListener('scroll', this.onScroll, { capture: true })
+    this.watching = false
+  }
+
+  /**
+   * Marks in the index the section being read: the last one whose start has passed the top quarter of the screen.
+   * The editor sits in HA's dialog, which scrolls, so any scroll counts.
+   */
+  private onScroll = () => {
+    // A handful of positions per scroll event: cheap enough to read right away
+    if (this.jumping || this.secs.length < 3) return
+    const line = window.innerHeight * 0.25
+    const tops = [...this.renderRoot.querySelectorAll<HTMLElement>('.sec[data-sec]')].map(el => el.getBoundingClientRect().top)
+    if (!tops.length) return
+    // At the very bottom the last sections can't reach the line; the last one in view is read then
+    const last = tops.length - 1
+    const atEnd = this.getBoundingClientRect().bottom <= window.innerHeight + 2 && tops[last]! < window.innerHeight
+    this.activeSec = atEnd ? last : tops.reduce((found, top, n) => (top <= line ? n : found), 0)
+  }
+
+  private watchSections() {
+    if (this.watching) return
+    this.watching = true
+    document.addEventListener('scroll', this.onScroll, { capture: true, passive: true })
+  }
+
+  private watching = false
+
+  /** While a tap scrolls to a section, the sections passing by don't take the mark */
+  private jumping = false
+
+  private jump(i: number) {
+    const el = this.renderRoot.querySelector<HTMLElement>(`.sec[data-sec="${i}"]`)
+    if (!el) return
+    this.activeSec = i
+    this.jumping = true
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    window.setTimeout(() => { this.jumping = false }, 700)
+    el.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true })
+  }
+
   protected updated() {
+    this.watchSections()
     // The user list is admin-only; this editor only opens for admins
     if (this.hass?.callWS && !this.usersRequested) {
       this.usersRequested = true
@@ -534,7 +600,18 @@ export class AdStrategyEditor extends LitElement {
   }
 
   private section(icon: string, title: string, content: unknown) {
-    return html`<section class="sec"><h3><ha-icon icon=${icon}></ha-icon>${title}</h3>${content}</section>`
+    const i = this.secs.push({ icon, title }) - 1
+    return html`<section class="sec" data-sec=${i}><h3 tabindex="-1"><ha-icon icon=${icon}></ha-icon>${title}</h3>${content}</section>`
+  }
+
+  /** The tab's sections on the left, from three on; a tap scrolls there */
+  private index() {
+    if (this.secs.length < 3) return nothing
+    const active = Math.min(this.activeSec, this.secs.length - 1)
+    return html`<nav class="index" aria-label=${this.l('ed.index')}>
+      ${this.secs.map((s, i) => html`<button class="index-item" aria-current=${i === active ? 'true' : 'false'} @click=${() => this.jump(i)}>
+        <ha-icon icon=${s.icon}></ha-icon><span>${s.title}</span></button>`)}
+    </nav>`
   }
 
   // Data from HA
@@ -568,11 +645,24 @@ export class AdStrategyEditor extends LitElement {
       look: () => this.renderLook(), home: () => this.renderHome(), pages: () => this.renderPages(), house: () => this.renderHouse(),
       rooms: () => this.renderRoomPages(), users: () => this.renderUsers(),
     }
+    // The panel first: its sections fill the index beside it
+    this.secs = []
+    const panel = panels[this.tab]()
+    const index = this.index()
     return html`<div class="tabs" ${scrollRow()} role="tablist" @keydown=${this.onTabKey}>
         ${TABS.map(([tab, label]) => html`<button class="tab" role="tab" id="tab-${tab}" aria-selected=${this.tab === tab}
-          aria-controls="panel" tabindex=${this.tab === tab ? 0 : -1} @click=${() => (this.tab = tab)}>${this.l(label)}</button>`)}
+          aria-controls="panel" tabindex=${this.tab === tab ? 0 : -1} @click=${() => this.openTab(tab)}>${this.l(label)}</button>`)}
       </div>
-      <div class="body" role="tabpanel" id="panel" aria-labelledby="tab-${this.tab}">${panels[this.tab]()}</div>`
+      <div class="layout ${index === nothing ? '' : 'indexed'}">
+        ${index}
+        <div class="body" role="tabpanel" id="panel" aria-labelledby="tab-${this.tab}">${panel}</div>
+      </div>`
+  }
+
+  /** Another tab starts at its first section */
+  private openTab(tab: Tab) {
+    this.tab = tab
+    this.activeSec = 0
   }
 
   /** Arrow keys move between tabs, as in any tab list */
@@ -580,7 +670,7 @@ export class AdStrategyEditor extends LitElement {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
     if (!step) return
     const i = TABS.findIndex(([tab]) => tab === this.tab)
-    this.tab = TABS[(i + step + TABS.length) % TABS.length]![0]
+    this.openTab(TABS[(i + step + TABS.length) % TABS.length]![0])
     this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus())
   }
 
