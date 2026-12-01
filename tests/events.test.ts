@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  binColor, birthdayName, birthdays, co2Sensors, currentWarnings, findEventSources, finishedAppliances, stuffyRooms, trackedParcels, wastePickup, warningName,
+  binColor, birthdayName, birthdays, co2Sensors, currentWarnings, findEventSources, finishedAppliances, heatLossRooms, isHeating, stuffyRooms, trackedParcels,
+  wastePickup, warningName, windowHeatRooms,
 } from '../src/events'
 import { findAppliances } from '../src/appliances'
 import { generateDashboard } from '../src/strategy'
@@ -109,8 +110,74 @@ describe('co2', () => {
   })
 
   it('lists rooms at or over the limit', () => {
-    expect(stuffyRooms(hass, ['sensor.buro_co2', 'sensor.kuche_co2'])).toEqual([{ entity: 'sensor.buro_co2', value: 1350, area: 'Büro Keller' }])
+    expect(stuffyRooms(hass, ['sensor.buro_co2', 'sensor.kuche_co2'])).toEqual([{ entity: 'sensor.buro_co2', co2: 1350, area: 'Büro Keller' }])
     expect(stuffyRooms(hass, ['sensor.buro_co2', 'sensor.kuche_co2'], 700).map(r => r.area)).toEqual(['Büro Keller', 'Küche'])
+  })
+})
+
+describe('airing by humidity', () => {
+  const hass = hassWith({
+    'sensor.buro_co2': { state: '1350', attributes: { device_class: 'carbon_dioxide', unit_of_measurement: 'ppm' }, area: 'buro' },
+    'sensor.buro_feuchte': { state: '72', attributes: { device_class: 'humidity', unit_of_measurement: '%' }, area: 'buro' },
+    'sensor.kuche_feuchte': { state: '75.4', attributes: { device_class: 'humidity', unit_of_measurement: '%' }, area: 'kuche' },
+    'binary_sensor.buro_fenster': { state: 'off', attributes: { device_class: 'window' }, area: 'buro' },
+  })
+  const air = (windows = ['binary_sensor.buro_fenster']) =>
+    stuffyRooms(hass, ['sensor.buro_co2'], 1200, { humidity: ['sensor.buro_feuchte', 'sensor.kuche_feuchte'], windows })
+
+  it('adds damp rooms after stuffy ones, one entry per room', () => {
+    expect(air()).toEqual([
+      { entity: 'sensor.buro_co2', area: 'Büro Keller', co2: 1350, humidity: 72 },
+      { entity: 'sensor.kuche_feuchte', area: 'Küche', humidity: 75.4 },
+    ])
+    expect(stuffyRooms(hass, [], 1200, { humidity: ['sensor.kuche_feuchte'], humidityLimit: 80 })).toEqual([])
+  })
+
+  it('leaves out a room whose window is open already', () => {
+    hass.states['binary_sensor.buro_fenster']!.state = 'on'
+    expect(air().map(r => r.area)).toEqual(['Küche'])
+    hass.states['binary_sensor.buro_fenster']!.state = 'off'
+  })
+})
+
+describe('window open, heating on', () => {
+  const hass = hassWith({
+    'binary_sensor.buro_fenster': { state: 'on', attributes: { device_class: 'window', friendly_name: 'Bürofenster' }, area: 'buro' },
+    'binary_sensor.buro_tur': { state: 'on', attributes: { device_class: 'door' }, area: 'buro' },
+    'climate.buro': { state: 'heat', attributes: { hvac_action: 'heating', temperature: 21, current_temperature: 19 }, area: 'buro' },
+    'binary_sensor.vtherm_buro_fensterstatus': { state: 'on', attributes: { device_class: 'window' }, area: 'buro' },
+    'binary_sensor.trv_buro_window_open': { state: 'on', attributes: { device_class: 'window' }, area: 'buro' },
+    'climate.trv_buro': { state: 'heat', attributes: {}, area: 'buro' },
+    'binary_sensor.kuche_fenster': { state: 'on', attributes: { device_class: 'window' }, area: 'kuche' },
+  })
+  hass.entities['binary_sensor.vtherm_buro_fensterstatus']!.platform = 'versatile_thermostat'
+  hass.entities['climate.trv_buro']!.device_id = 'trv'
+  hass.entities['binary_sensor.trv_buro_window_open']!.device_id = 'trv'
+
+  it('pairs a room\'s window contacts with its thermostats, without their own window detection', () => {
+    expect(windowHeatRooms(hass, Object.keys(hass.states))).toEqual([
+      { area: 'buro', windows: ['binary_sensor.buro_fenster'], climates: ['climate.buro', 'climate.trv_buro'] },
+    ])
+  })
+
+  it('knows when a thermostat heats', () => {
+    const climate = (state: string, attributes: Record<string, unknown>) => ({ entity_id: 'climate.x', state, attributes })
+    expect(isHeating(climate('heat', { hvac_action: 'heating' }))).toBe(true)
+    expect(isHeating(climate('heat', { hvac_action: 'idle', temperature: 22, current_temperature: 18 }))).toBe(false)
+    // Without an action of its own: a heat mode and a target above the room
+    expect(isHeating(climate('heat', { temperature: 22, current_temperature: 18 }))).toBe(true)
+    expect(isHeating(climate('heat', { temperature: 18, current_temperature: 22 }))).toBe(false)
+    expect(isHeating(climate('off', { temperature: 22, current_temperature: 18 }))).toBe(false)
+  })
+
+  it('names the rooms losing heat, and only while a window is open', () => {
+    const rooms = windowHeatRooms(hass, Object.keys(hass.states))
+    expect(heatLossRooms(hass, rooms)).toEqual([{ area: 'Büro Keller', windows: ['binary_sensor.buro_fenster'], climate: 'climate.buro' }])
+    hass.states['binary_sensor.buro_fenster']!.state = 'off'
+    expect(heatLossRooms(hass, rooms)).toEqual([])
+    hass.states['binary_sensor.buro_fenster']!.state = 'on'
+    hass.states['climate.buro']!.attributes = { hvac_action: 'idle' }
+    expect(heatLossRooms(hass, rooms)).toEqual([])
   })
 })
 
@@ -171,15 +238,43 @@ describe('strategy', () => {
     expect(home.events.waste).toHaveLength(3)
     expect(home.events.co2).toEqual(['sensor.wohnzimmer_co2'])
     expect(home.events.co2_limit).toBe(1000)
+    // Every room with a window and a thermostat; whether one is open is read when the chip renders
+    expect(home.events.window_heat.map((r: { area: string }) => r.area)).toEqual(['wohnzimmer', 'schlafzimmer'])
+    const living = { area: 'wohnzimmer', windows: ['binary_sensor.wohnzimmer_fenster'], climates: ['climate.wohnzimmer'] }
     const room = statusBars(views.filter(v => v.path === 'area-wohnzimmer'))[0]
-    expect(room.events).toEqual({ co2: ['sensor.wohnzimmer_co2'], co2_limit: 1000 })
+    expect(room.events).toEqual({
+      co2: ['sensor.wohnzimmer_co2'], co2_limit: 1000, humidity: ['sensor.wohnzimmer_luftfeuchte'],
+      air_windows: ['binary_sensor.wohnzimmer_fenster'], window_heat: [living],
+    })
+    // Humidity indoors only: the garden is outside by its name
+    expect(home.events.humidity).toContain('sensor.bad_luftfeuchte')
+    expect(home.events.humidity).not.toContain('sensor.garten_luftfeuchte')
+  })
+
+  it('leaves a weather service\'s humidity out, wherever its device sits', async () => {
+    const hass = createHass(true) as any
+    const sensor = (id: string, device?: string) => {
+      hass.states[id] = { entity_id: id, state: '90', attributes: { device_class: 'humidity', unit_of_measurement: '%' } }
+      hass.entities[id] = { entity_id: id, area_id: 'wohnzimmer', ...(device ? { device_id: device } : {}) }
+    }
+    sensor('sensor.owm_feuchte', 'owm')
+    sensor('sensor.raum_feuchte')
+    const weather = Object.keys(hass.states).find(id => id.startsWith('weather.'))!
+    hass.entities[weather] = { ...hass.entities[weather], entity_id: weather, device_id: 'owm' }
+    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const home = statusBars(views.filter(v => v.path === 'home'))[0]
+    expect(home.events.humidity).toContain('sensor.raum_feuchte')
+    expect(home.events.humidity).not.toContain('sensor.owm_feuchte')
   })
 
   it('drops what is hidden for everyone', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_chips: ['waste', 'co2'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_chips: ['waste', 'co2', 'window_heat'] }, createHass(true))
     const home = statusBars(views.filter(v => v.path === 'home'))[0]
     expect(home.events.waste).toBeUndefined()
     expect(home.events.co2).toBeUndefined()
+    expect(home.events.window_heat).toBeUndefined()
+    expect(home.events.humidity).toBeUndefined()
+    expect(home.events.air_windows).toBeUndefined()
     expect(statusBars(views.filter(v => v.path === 'area-wohnzimmer'))[0].events).toBeUndefined()
   })
 })

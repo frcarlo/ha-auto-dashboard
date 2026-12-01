@@ -59,9 +59,10 @@ The dashboard speaks German and English and follows the language set in Home Ass
 - **Birthdays** from all-day or timed events in any calendar whose title says "Geburtstag", "birthday" or 🎂: "Margit's birthday".
 - **Parcels** due today from a parcel service's calendar (DHL, DPD, Hermes, parcel trackers; found by "delivery", "Zustellung", "parcel" or "Paket" in its id or name). With the Parcel Aggregator integration or one of its carrier integrations, its sensors give one chip for all parcels, named after the most pressing: "Parcel today" (out for delivery or planned for today, with the time window), "Parcel ready for pickup", or a quieter "Parcel on its way". Its list shows every parcel with sender, carrier and status, each once even when several sensors list it; delivered and outgoing parcels are left out.
 - **Appliances done**: "Washer done" while a washer, dryer or dishwasher waits to be emptied.
-- **Stuffy rooms**: "Air the office" when a CO₂ sensor (ppm) reads 1200 or more (`co2_limit`). The room's page shows the chip too.
+- **Stuffy rooms**: "Air the office" when a CO₂ sensor (ppm) reads 1200 or more (`co2_limit`), or a humidity sensor indoors 70 % or more (`humidity_limit`), e.g. the bathroom after a shower. A room with a window open is being aired already and gets no chip. Humidity outdoors doesn't count: areas in `outdoor_areas`, the outdoor sensor in `weather_sensors`, the sensors of a weather service (a device with a weather entity) and areas named like a garden, terrace or balcony. The list shows each room once with what is too high ("1350 ppm · 72 %"). The room's page shows the chip too.
+- **Window open, heating on**: "Window open: Office" while a window contact in a room is open and its thermostat heats (it says so itself, or it is set to heat with the target above the room). The list names the open windows; a tap opens the thermostat. A thermostat's own window detection and Versatile Thermostat's window state don't count as windows, as they stop the heating themselves. The room's page shows the chip too.
 
-Each one can be hidden with `hide_chips` (`warning`, `waste`, `birthday`, `parcel`, `appliance`, `co2`), for everyone or per user.
+Each one can be hidden with `hide_chips` (`warning`, `waste`, `birthday`, `parcel`, `appliance`, `co2`, `window_heat`), for everyone or per user.
 
 **Timers:** a running or paused timer (`timer.*`, or a voice satellite's "next timer" sensor such as Kiosk Satellite's) shows as the first chip, "1 Timer · 3:15", counting down by the second; a tap lists each timer with its room, what is left, and pause, resume and cancel for timer helpers. `hide_chips: [timers]` hides it. A room with timer helpers (`timer.*` in that room) gets a "Timers" row after its scenes: one button per timer, shortest first, named after its length ("Timer 10 Minuten" becomes "10 min") unless it has a name of its own. The first tap asks, the second starts it; a running timer counts down in its button, with pause or resume and cancel beside it.
 
@@ -169,6 +170,7 @@ strategy:
   school_chips: false      # no "3 cancelled tomorrow" chips on Home
   hide_chips: [unavailable, battery]   # status chips nobody sees; per user under users
   co2_limit: 1000          # CO₂ in ppm from which a room gets an "Air the room" chip, 1200 by default
+  humidity_limit: 75       # humidity in % from which a room indoors gets that chip too, 70 by default
   face:                    # face after a while without a touch
     after: 120             # seconds, 0 = right on opening (after a touch then 1 minute)
     style: clock           # clock | analog | photo | calendar
@@ -268,7 +270,7 @@ strategy:
       areas: [leni_room, living_room]
       floors: [upstairs]
       hide_pages: [security]       # on top of the dashboard's hide_pages
-      hide_chips: [unavailable]    # status chips this user doesn't see, on top of the dashboard's: timers | lights | openings | unlocked | heating | media | gaming | battery | unavailable | presence | school | warning | waste | birthday | parcel | appliance | co2
+      hide_chips: [unavailable]    # status chips this user doesn't see, on top of the dashboard's: timers | lights | openings | unlocked | heating | media | gaming | battery | unavailable | presence | school | warning | waste | birthday | parcel | appliance | co2 | window_heat
       access: no_critical          # no locks, alarm panel, "All off/close all"
     guest:
       access: read_only            # view only

@@ -155,11 +155,12 @@ export interface FaceConfig {
 
 /**
  * Chips in the status bar that can be hidden; `school` is cancelled and changed lessons, the rest from `warning` on
- * are what's coming up: weather warnings, the bin to put out, birthdays, parcels, appliances that finished, stuffy rooms
+ * are what's coming up: weather warnings, the bin to put out, birthdays, parcels, appliances that finished, stuffy rooms,
+ * windows open while the room heats
  */
 export type StatusChip = 'presence' | 'timers' | 'lights' | 'openings' | 'unlocked' | 'heating' | 'media' | 'gaming' | 'battery' | 'unavailable' | 'school' | EventKey
 
-export type EventKey = 'warning' | 'waste' | 'birthday' | 'parcel' | 'appliance' | 'co2'
+export type EventKey = 'warning' | 'waste' | 'birthday' | 'parcel' | 'appliance' | 'co2' | 'window_heat'
 
 export interface UserRule {
   /** The face for this user only; false switches the dashboard's face off */
@@ -289,6 +290,8 @@ export interface StrategyConfig extends Look {
   hide_chips?: StatusChip[]
   /** CO₂ in ppm from which a room gets a chip, 1200 by default */
   co2_limit?: number
+  /** Humidity in % from which a room gets the airing chip, 70 by default */
+  humidity_limit?: number
   /** The face after a while without a touch; per user under users */
   face?: FaceConfig
   /** Options for the kiosk-mode plugin (hide HA's header and sidebar), passed on to it as they are */

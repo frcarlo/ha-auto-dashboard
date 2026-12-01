@@ -1,14 +1,16 @@
 // What is coming up or wants doing, as chips in the status bar: the bin to put out, a weather warning, a birthday,
-// a parcel due today, an appliance that finished, a room that needs air. The sources are found once by the
+// a parcel due today, an appliance that finished, a room that needs air (CO₂ or humidity), a window open while the room heats. The sources are found once by the
 // strategy; the card works out from them which chips to show right now.
 import { appliancePhase, applianceIcon, type Appliance } from './appliances'
 import { entityAreaId, entityIndex, type Hide } from './model'
 import { domainOf, entityName } from './presentation'
 import { activeWarnings } from './weather'
-import type { EventKey, HomeAssistant } from './types'
+import type { EventKey, HassEntity, HomeAssistant } from './types'
 
 /** CO₂ in ppm from which a room counts as stuffy */
 export const CO2_LIMIT = 1200
+/** Relative humidity in % from which a room wants airing */
+export const HUMIDITY_LIMIT = 70
 
 export interface EventSources {
   /** Waste collection sensors: date-keyed attributes or a daysTo count */
@@ -17,6 +19,13 @@ export interface EventSources {
   warnings?: string[]
   co2?: string[]
   co2_limit?: number
+  /** Humidity sensors indoors: a damp room wants airing too */
+  humidity?: string[]
+  humidity_limit?: number
+  /** Window contacts in the rooms with those sensors: a room with one open is being aired already */
+  air_windows?: string[]
+  /** Per room its window contacts and thermostats, for "window open, heating on" */
+  window_heat?: WindowRoom[]
   /** Calendars searched for today's birthdays */
   birthdays?: string[]
   /** Calendars of parcel services: today's deliveries */
@@ -64,7 +73,10 @@ const isCurrentWarning = (hass: HomeAssistant, id: string) => {
  */
 export function findEventSources(
   hass: HomeAssistant,
-  opts: { hide?: Hide; co2?: string[]; appliances?: Appliance[]; warnings?: string[]; co2_limit?: number; skipCalendars?: Set<string>; hidden?: string[] } = {},
+  opts: {
+    hide?: Hide; co2?: string[]; humidity?: string[]; air_windows?: string[]; window_heat?: WindowRoom[]; appliances?: Appliance[]; warnings?: string[]
+    co2_limit?: number; humidity_limit?: number; skipCalendars?: Set<string>; hidden?: string[]
+  } = {},
 ): EventSources | undefined {
   const hide = opts.hide ?? {}
   const off = (key: EventKey) => opts.hidden?.includes(key)
@@ -79,6 +91,9 @@ export function findEventSources(
     waste: off('waste') ? [] : ids.filter(id => isWasteSensor(hass, id)),
     warnings: off('warning') ? [] : opts.warnings?.length ? opts.warnings.filter(id => hass.states[id]) : ids.filter(id => isCurrentWarning(hass, id)),
     co2: off('co2') ? [] : opts.co2 ?? [],
+    humidity: off('co2') ? [] : opts.humidity ?? [],
+    air_windows: off('co2') ? [] : opts.air_windows ?? [],
+    window_heat: off('window_heat') ? [] : opts.window_heat ?? [],
     birthdays: off('birthday') ? [] : calendars.filter(id => !parcels.includes(id)),
     parcels: off('parcel') ? [] : parcelCalendars,
     parcel_sensors: off('parcel') ? [] : parcelSensors,
@@ -86,12 +101,83 @@ export function findEventSources(
   }
   const kept = Object.fromEntries(Object.entries(out).filter(([, v]) => Array.isArray(v) && v.length)) as EventSources
   if (!Object.keys(kept).length) return undefined
-  return { ...kept, ...(kept.co2 && opts.co2_limit ? { co2_limit: opts.co2_limit } : {}) }
+  // Windows alone want no chip
+  if (!kept.co2 && !kept.humidity) delete kept.air_windows
+  if (!Object.keys(kept).length) return undefined
+  return {
+    ...kept,
+    ...(kept.co2 && opts.co2_limit ? { co2_limit: opts.co2_limit } : {}),
+    ...(kept.humidity && opts.humidity_limit ? { humidity_limit: opts.humidity_limit } : {}),
+  }
+}
+
+export interface WindowRoom {
+  area: string
+  windows: string[]
+  climates: string[]
+}
+
+/**
+ * The rooms that have both a window contact and a thermostat, among the given entities. A thermostat's own window
+ * detection (on its device) and Versatile Thermostat's window state are no windows: they stop the heating themselves.
+ */
+export function windowHeatRooms(hass: HomeAssistant, ids: string[]): WindowRoom[] {
+  const windows = new Set(windowContacts(hass, ids))
+  const rooms = new Map<string, WindowRoom>()
+  const room = (area: string) => rooms.get(area) ?? rooms.set(area, { area, windows: [], climates: [] }).get(area)!
+  for (const id of ids) {
+    const area = entityAreaId(hass, id)
+    if (!area || !hass.states[id]) continue
+    if (domainOf(id) === 'climate') room(area).climates.push(id)
+    else if (windows.has(id)) room(area).windows.push(id)
+  }
+  return [...rooms.values()].filter(r => r.windows.length && r.climates.length)
+}
+
+/** The window contacts among the given entities, without a thermostat's own window detection or Versatile Thermostat's */
+export function windowContacts(hass: HomeAssistant, ids: string[]) {
+  const thermostatDevices = new Set(ids.filter(id => domainOf(id) === 'climate').map(id => hass.entities[id]?.device_id).filter(Boolean))
+  return ids.filter(id => {
+    const entry = hass.entities[id]
+    return domainOf(id) === 'binary_sensor' && hass.states[id]?.attributes.device_class === 'window' &&
+      entry?.platform !== 'versatile_thermostat' && !(entry?.device_id && thermostatDevices.has(entry.device_id))
+  })
+}
+
+const HEAT_MODES = ['heat', 'auto', 'heat_cool']
+
+/** Heating right now: what the thermostat says it does, else a heat mode with the target above the room */
+export function isHeating(e?: HassEntity) {
+  if (!e) return false
+  const { hvac_action: action, temperature, current_temperature: current } = e.attributes
+  if (typeof action === 'string') return action === 'heating' || action === 'preheating'
+  return HEAT_MODES.includes(e.state) && typeof temperature === 'number' && typeof current === 'number' && temperature > current
+}
+
+export interface HeatLoss {
+  area?: string
+  /** The open windows */
+  windows: string[]
+  /** The thermostat that heats, opened by a tap */
+  climate: string
+}
+
+/** Rooms with a window open while their heating runs */
+export function heatLossRooms(hass: HomeAssistant, rooms: WindowRoom[] = []): HeatLoss[] {
+  return rooms.flatMap(r => {
+    const windows = r.windows.filter(id => hass.states[id]?.state === 'on')
+    const climate = r.climates.find(id => isHeating(hass.states[id]))
+    return windows.length && climate ? [{ area: hass.areas[r.area]?.name, windows, climate }] : []
+  })
 }
 
 /** CO₂ sensors in ppm among the given entities */
 export const co2Sensors = (hass: HomeAssistant, ids: string[]) =>
   ids.filter(id => domainOf(id) === 'sensor' && hass.states[id]?.attributes.device_class === 'carbon_dioxide' && hass.states[id]?.attributes.unit_of_measurement === 'ppm')
+
+/** Relative humidity sensors in % among the given entities */
+export const humiditySensors = (hass: HomeAssistant, ids: string[]) =>
+  ids.filter(id => domainOf(id) === 'sensor' && hass.states[id]?.attributes.device_class === 'humidity' && hass.states[id]?.attributes.unit_of_measurement === '%')
 
 // ── What to show now ─────────────────────────────────────
 
@@ -233,18 +319,41 @@ export function trackedParcels(hass: HomeAssistant, ids: string[] = [], now: num
   return [...found.values()].sort((a, b) => STAGE_RANK[a.stage] - STAGE_RANK[b.stage])
 }
 
-export interface Co2Room {
+export interface AirRoom {
+  /** The sensor a tap opens: the CO₂ one when that is over its limit */
   entity: string
-  value: number
   area?: string
+  /** CO₂ in ppm, when over the limit */
+  co2?: number
+  /** Humidity in %, when over the limit */
+  humidity?: number
 }
 
-/** Rooms whose CO₂ is at or above the limit, the worst first */
-export function stuffyRooms(hass: HomeAssistant, ids: string[] = [], limit = CO2_LIMIT): Co2Room[] {
-  return ids
-    .map(id => ({ entity: id, value: Number(hass.states[id]?.state), area: hass.areas[entityAreaId(hass, id) ?? '']?.name }))
-    .filter(r => Number.isFinite(r.value) && r.value >= limit)
+/**
+ * Rooms that want airing: CO₂ or humidity at or above their limit, unless a window in the room is open already.
+ * One entry per room, CO₂ first and the worst first.
+ */
+export function stuffyRooms(
+  hass: HomeAssistant, co2: string[] = [], limit = CO2_LIMIT,
+  opts: { humidity?: string[]; humidityLimit?: number; windows?: string[] } = {},
+): AirRoom[] {
+  const over = (ids: string[], min: number) => ids
+    .map(id => ({ id, value: Number(hass.states[id]?.state), area: entityAreaId(hass, id) }))
+    .filter(r => Number.isFinite(r.value) && r.value >= min)
     .sort((a, b) => b.value - a.value)
+  const aired = new Set((opts.windows ?? []).filter(id => hass.states[id]?.state === 'on').map(id => entityAreaId(hass, id)).filter(Boolean))
+  const rooms = new Map<string, AirRoom>()
+  // A sensor in no room stands on its own
+  const room = (r: { id: string; area?: string }) => {
+    const key = r.area ?? r.id
+    return rooms.get(key) ?? rooms.set(key, { entity: r.id, area: hass.areas[r.area ?? '']?.name }).get(key)!
+  }
+  for (const r of over(co2, limit)) room(r).co2 ??= r.value
+  for (const r of over(opts.humidity ?? [], opts.humidityLimit ?? HUMIDITY_LIMIT)) room(r).humidity ??= r.value
+  return [...rooms.entries()]
+    .filter(([key]) => !aired.has(key))
+    .map(([, r]) => r)
+    .sort((a, b) => (b.co2 ?? -1) - (a.co2 ?? -1) || (b.humidity ?? 0) - (a.humidity ?? 0))
 }
 
 /** Appliances that finished and wait to be emptied */

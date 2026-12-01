@@ -4,7 +4,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { cleanConfig, normalizeConfig } from './config'
 import { findSchools } from './school'
-import { CO2_LIMIT, co2Sensors } from './events'
+import { CO2_LIMIT, HUMIDITY_LIMIT, co2Sensors, humiditySensors } from './events'
 import { HIDE_LABEL, haAreaOrder, hideOf, isRoomFavorite, orderedFloors, replaceFavorites } from './model'
 import { findAppliances } from './appliances'
 import { CLOSE_AFTER, actionsFor, cameraFor, findDoorbells } from './popups'
@@ -57,9 +57,10 @@ const TOOL_MARKS: Record<Tool, RoomMark> = { hide: 'hidden', outdoor: 'outdoor',
 
 const PAGES: PagePath[] = ['lights', 'climate', 'covers', 'security', 'cameras', 'music', 'calendar', 'lists', 'energy', 'maintenance']
 const CHIPS: StatusChip[] = ['timers', 'lights', 'openings', 'unlocked', 'heating', 'media', 'gaming', 'battery', 'unavailable', 'presence', 'school',
-  'warning', 'waste', 'birthday', 'parcel', 'appliance', 'co2']
-const EVENT_CHIPS: StatusChip[] = ['school', 'warning', 'waste', 'birthday', 'parcel', 'appliance', 'co2']
+  'warning', 'waste', 'birthday', 'parcel', 'appliance', 'co2', 'window_heat']
+const EVENT_CHIPS: StatusChip[] = ['school', 'warning', 'waste', 'birthday', 'parcel', 'appliance', 'co2', 'window_heat']
 const CO2_LIMITS = [1000, 1200, 1500, 2000]
+const HUMIDITY_LIMITS = [60, 65, 70, 75, 80]
 const DOMAINS = [
   'light', 'climate', 'cover', 'media_player', 'switch', 'fan', 'input_boolean', 'vacuum',
   'lock', 'alarm_control_panel', 'scene', 'script', 'button', 'sensor', 'binary_sensor', 'camera', 'todo', 'weather',
@@ -625,7 +626,9 @@ export class AdStrategyEditor extends LitElement {
             [...(c.hide_chips ?? []), ...(c.school_chips === false ? ['school' as const] : [])],
             hide_chips => this.change({ hide_chips: hide_chips as StatusChip[], school_chips: undefined })), this.l('ed.hide_chips_hint'))}
           ${co2Sensors(this.hass!, Object.keys(this.hass!.states)).length && !c.hide_chips?.includes('co2') ? this.field(this.l('ed.co2_limit'), html`<div class="seg" role="group">${CO2_LIMITS.map(n => html`
-            <button aria-pressed=${(c.co2_limit ?? CO2_LIMIT) === n} @click=${() => this.change({ co2_limit: n === CO2_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}`)}
+            <button aria-pressed=${(c.co2_limit ?? CO2_LIMIT) === n} @click=${() => this.change({ co2_limit: n === CO2_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}
+          ${humiditySensors(this.hass!, Object.keys(this.hass!.states)).length && !c.hide_chips?.includes('co2') ? this.field(this.l('ed.humidity_limit'), html`<div class="seg" role="group">${HUMIDITY_LIMITS.map(n => html`
+            <button aria-pressed=${(c.humidity_limit ?? HUMIDITY_LIMIT) === n} @click=${() => this.change({ humidity_limit: n === HUMIDITY_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}`)}
         ${c.hide_domains?.includes('weather') ? nothing : this.section('mdi:weather-partly-cloudy', this.l('ed.weather'), html`
           ${this.field(this.l('ed.weather_entity'), this.singleEntityPicker(c.weather_entity, 'weather', weather_entity => this.change({ weather_entity })), this.l('ed.weather_hint'))}
           ${this.field(this.l('ed.sensors'), html`<div class="sensors">${WEATHER_SENSORS.map(([key, classes]) => html`

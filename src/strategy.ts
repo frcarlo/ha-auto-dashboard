@@ -11,7 +11,7 @@ import { weatherEntity, weatherSensors } from './weather'
 import { applianceEntities, doublePower, findAppliances, findTvs } from './appliances'
 import { findCameras } from './cameras'
 import { findSchools, schoolIds, type School } from './school'
-import { co2Sensors, findEventSources } from './events'
+import { co2Sensors, findEventSources, humiditySensors, windowContacts, windowHeatRooms } from './events'
 import { resolvePopups } from './popups'
 import type { MoreInfoSettings } from './more-info'
 import { meterSources } from './meters'
@@ -66,6 +66,9 @@ export function ownSections(cards: Card[] | undefined, span?: number): Section[]
     return { type: 'grid', ...(preset !== undefined ? { column_span: width } : {}), cards: [filled] }
   })
 }
+
+/** Areas outdoors by their name, for sensors that mean nothing inside (humidity) */
+const OUTSIDE = /garten|garden|terras|terrace|balkon|balcon|patio|au(ß|ss)en|outdoor|outside/i
 
 /** Build the generated dashboard. Runs in the browser whenever the dashboard loads. */
 export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAssistant) {
@@ -165,14 +168,41 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const hiddenChips = [...new Set([...(config.hide_chips ?? []), ...(rule?.hide_chips ?? []), ...(config.school_chips === false ? ['school' as const] : [])])]
   const chipOpts = hiddenChips.length ? { hide_chips: hiddenChips } : {}
   // What's coming up: bins, warnings, birthdays and parcels for the whole house; CO₂ and appliances in the shown rooms
-  const co2 = co2Sensors(hass, all.map(e => e.entity_id))
+  const allIds = all.map(e => e.entity_id)
+  const co2 = co2Sensors(hass, allIds)
+  // Humidity indoors only: a terrace at 90 % wants no airing. Outside is what the config says, the outdoor sensor of
+  // the weather, a weather service's sensors (their device has a weather entity), and a room named like a garden or balcony
+  const weatherDevices = new Set(Object.values(hass.entities).filter(e => e.entity_id.startsWith('weather.') && e.device_id).map(e => e.device_id))
+  const outside = (id: string) => {
+    const area = entityAreaId(hass, id) ?? ''
+    const device = hass.entities[id]?.device_id
+    return outdoor.includes(area) || id === config.weather_sensors?.humidity || (!!device && weatherDevices.has(device)) ||
+      OUTSIDE.test(hass.areas[area]?.name ?? '')
+  }
+  const humidity = humiditySensors(hass, allIds).filter(id => !outside(id))
+  // The windows of the rooms that can want airing: one open there, and the room is being aired already
+  const airAreas = new Set([...co2, ...humidity].map(id => entityAreaId(hass, id)))
+  const airWindows = windowContacts(hass, allIds).filter(id => airAreas.has(entityAreaId(hass, id)))
+  const windowHeat = windowHeatRooms(hass, allIds)
   const events = findEventSources(hass, {
-    hide, co2, appliances, warnings: config.weather_warnings, co2_limit: config.co2_limit, hidden: hiddenChips,
+    hide, co2, humidity, air_windows: airWindows, window_heat: windowHeat, appliances, warnings: config.weather_warnings,
+    co2_limit: config.co2_limit, humidity_limit: config.humidity_limit, hidden: hiddenChips,
     skipCalendars: new Set(schools.map(s => s.timetable).filter((id): id is string => !!id)),
   })
+  // A room page: its own CO₂, humidity and windows only
   const roomEvents = (areaId: string) => {
-    const ids = co2.filter(id => entityAreaId(hass, id) === areaId)
-    return ids.length && !hiddenChips.includes('co2') ? { events: { co2: ids, ...(config.co2_limit ? { co2_limit: config.co2_limit } : {}) } } : {}
+    const here = (id: string) => entityAreaId(hass, id) === areaId
+    const air = !hiddenChips.includes('co2')
+    const ids = air ? co2.filter(here) : []
+    const damp = air ? humidity.filter(here) : []
+    const heat = hiddenChips.includes('window_heat') ? [] : windowHeat.filter(r => r.area === areaId)
+    const own = {
+      ...(ids.length ? { co2: ids, ...(config.co2_limit ? { co2_limit: config.co2_limit } : {}) } : {}),
+      ...(damp.length ? { humidity: damp, ...(config.humidity_limit ? { humidity_limit: config.humidity_limit } : {}) } : {}),
+      ...((ids.length || damp.length) && airWindows.some(here) ? { air_windows: airWindows.filter(here) } : {}),
+      ...(heat.length ? { window_heat: heat } : {}),
+    }
+    return Object.keys(own).length ? { events: own } : {}
   }
   // The energy settings know the house meter; without them (or without access) the rooms' sum stands in
   const prefs = await hass.callWS?.<EnergyPrefs>({ type: 'energy/get_prefs' }).catch(() => undefined)

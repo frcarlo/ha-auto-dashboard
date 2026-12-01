@@ -10,7 +10,7 @@ import { personPanelStyles, renderPersonPanel } from './person-panel'
 import { personPhones } from '../phones'
 import { schoolIds, schoolNotes, type School, type SchoolNote } from '../school'
 import {
-  applianceChipIcon, binColor, birthdays, currentWarnings, finishedAppliances, stuffyRooms, trackedParcels, wastePickup, warningName,
+  applianceChipIcon, binColor, birthdays, currentWarnings, finishedAppliances, heatLossRooms, stuffyRooms, type AirRoom, trackedParcels, wastePickup, warningName,
   type CalendarHit, type EventKey, type EventSources, type Parcel, type ParcelStage,
 } from '../events'
 
@@ -250,8 +250,9 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     const ev = this.config!.events
     if (!ev) return []
     return [
-      ...(ev.waste ?? []), ...(ev.warnings ?? []), ...(ev.co2 ?? []), ...(ev.birthdays ?? []), ...(ev.parcels ?? []), ...(ev.parcel_sensors ?? []),
+      ...(ev.waste ?? []), ...(ev.warnings ?? []), ...(ev.co2 ?? []), ...(ev.humidity ?? []), ...(ev.air_windows ?? []), ...(ev.birthdays ?? []), ...(ev.parcels ?? []), ...(ev.parcel_sensors ?? []),
       ...(ev.appliances ?? []).flatMap(a => applianceEntities(this.hass!, a)),
+      ...(ev.window_heat ?? []).flatMap(r => [...r.windows, ...r.climates]),
     ]
   }
 
@@ -318,6 +319,23 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
       })
     }
 
+    // Heat going out of the window: worth knowing before the bin or a birthday
+    const losing = heatLossRooms(hass, ev.window_heat)
+    if (losing.length) {
+      const single = this.config!.areas?.length === 1
+      out.push({
+        key: 'window_heat', icon: 'mdi:window-open-variant', color: 'warning',
+        label: losing.length === 1
+          ? (single || !losing[0]!.area ? t(hass, 'event.window_heat_here') : t(hass, 'event.window_heat_room', { room: losing[0]!.area! }))
+          : t(hass, 'event.window_heat_rooms', { n: losing.length }),
+        // A tap opens the thermostat, to turn it down or off
+        rows: losing.map(r => ({
+          icon: 'mdi:window-open-variant', text: r.area ?? entityName(hass.states[r.climate]),
+          sub: r.windows.map(id => entityName(hass.states[id])).join(', '), entity: r.climate,
+        })),
+      })
+    }
+
     const pickup = wastePickup(hass, ev.waste, now)
     if (pickup) {
       const tint = binColor(pickup.bins[0]!.name)
@@ -368,14 +386,18 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
       })
     }
 
-    const rooms = stuffyRooms(hass, ev.co2, ev.co2_limit)
+    const rooms = stuffyRooms(hass, ev.co2, ev.co2_limit, { humidity: ev.humidity, humidityLimit: ev.humidity_limit, windows: ev.air_windows })
     if (rooms.length) {
       // A room page needs no room name: there it is just the value
       const single = this.config!.areas?.length === 1
+      const icon = (r: AirRoom) => (r.co2 !== undefined ? 'mdi:molecule-co2' : 'mdi:water-percent')
       out.push({
-        key: 'co2', icon: 'mdi:molecule-co2', color: rooms[0]!.value >= 2000 ? 'error' : 'warning',
+        key: 'co2', icon: icon(rooms[0]!), color: rooms.some(r => (r.co2 ?? 0) >= 2000) ? 'error' : 'warning',
         label: rooms.length === 1 ? (single || !rooms[0]!.area ? t(hass, 'event.co2_here') : t(hass, 'event.co2_room', { room: rooms[0]!.area! })) : t(hass, 'event.co2_rooms', { n: rooms.length }),
-        rows: rooms.map(r => ({ icon: 'mdi:molecule-co2', text: r.area ?? entityName(hass.states[r.entity]), sub: `${Math.round(r.value)} ppm`, entity: r.entity })),
+        rows: rooms.map(r => ({
+          icon: icon(r), text: r.area ?? entityName(hass.states[r.entity]), entity: r.entity,
+          sub: [r.co2 !== undefined ? `${Math.round(r.co2)} ppm` : '', r.humidity !== undefined ? `${Math.round(r.humidity)} %` : ''].filter(Boolean).join(' · '),
+        })),
       })
     }
     return out.filter(c => !this.config!.hide_chips?.includes(c.key))
