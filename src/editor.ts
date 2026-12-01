@@ -66,6 +66,9 @@ const DOMAINS = [
   'lock', 'alarm_control_panel', 'scene', 'script', 'button', 'sensor', 'binary_sensor', 'camera', 'todo', 'weather',
 ] as const
 
+/** ha-dialog's width at "large" */
+const DIALOG_WIDTH = '--ha-dialog-width-lg'
+
 export class AdStrategyEditor extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -243,6 +246,27 @@ export class AdStrategyEditor extends LitElement {
     super.disconnectedCallback()
     document.removeEventListener('scroll', this.onScroll, { capture: true })
     this.watching = false
+    this.widened?.style.removeProperty(DIALOG_WIDTH)
+    this.widened = undefined
+  }
+
+  /** HA's dialog around the editor, widened for the index beside the sections */
+  private widened?: HTMLElement
+
+  /**
+   * HA opens the editor in its dialog at "large", 1024 px at most. The index and the sections want more room, so the
+   * dialog may grow to 1440 px, within 95 % of the screen as HA keeps it anyway. Only this dialog: the value goes
+   * on its element and leaves with the editor.
+   */
+  private widenDialog() {
+    if (this.widened?.isConnected) return
+    let node: Node | null = this
+    while (node && !(node instanceof HTMLElement && node.localName === 'ha-dialog')) {
+      node = node.parentNode ?? (node as ShadowRoot).host ?? null
+    }
+    if (!(node instanceof HTMLElement)) return
+    node.style.setProperty(DIALOG_WIDTH, '1440px')
+    this.widened = node
   }
 
   /**
@@ -284,6 +308,7 @@ export class AdStrategyEditor extends LitElement {
 
   protected updated() {
     this.watchSections()
+    this.widenDialog()
     // The user list is admin-only; this editor only opens for admins
     if (this.hass?.callWS && !this.usersRequested) {
       this.usersRequested = true
