@@ -1,5 +1,6 @@
 // Row of scene and script buttons on Home. The first tap asks, the second runs it and shows a short check,
-// or a cross when HA refused. With the good-night check the row starts with its button, which opens the window.
+// or a cross when HA refused. With the good-night check the row starts with its button and the one for leaving
+// home, each opening the window.
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
@@ -8,12 +9,12 @@ import { tokens } from '../styles/tokens'
 import type { HassEntity } from '../types'
 import { scrollRow } from '../scroll-row'
 import { loadSceneTints, onTint, tintOf } from '../scene-colors'
-import { nightCheck, type GoodNightSettings } from '../good-night'
+import { nightCheck, type CheckMode, type GoodNightSettings } from '../good-night'
 import { GOOD_NIGHT_EVENT } from './good-night'
 
 interface ScenesConfig extends BaseConfig {
   entities: string[]
-  /** The good-night check's button first in the row */
+  /** The good-night check's and leaving home's buttons first in the row */
   good_night?: GoodNightSettings
 }
 
@@ -86,15 +87,23 @@ export class AdScenes extends BaseCard<ScenesConfig> {
     return [...this.config!.entities, ...this.counted, ...(night && this.hass ? nightCheck(this.hass, night).flatMap(s => s.items.map(i => i.entity)) : [])]
   }
 
-  /** "Good night" with what is still on or open; a tap opens the check */
-  private nightButton(night: GoodNightSettings) {
-    this.counted = nightCheck(this.hass!, night).flatMap(s => s.items.map(i => i.entity))
+  /** "Good night" with what is still on or open, "Leave home" with what is on; a tap opens the check */
+  private checkButtons(night: GoodNightSettings) {
+    const sections = nightCheck(this.hass!, night)
+    this.counted = sections.flatMap(s => s.items.map(i => i.entity))
     const open = this.counted.length
-    return html`<button @click=${() => window.dispatchEvent(new CustomEvent(GOOD_NIGHT_EVENT))}>
-      <span class="dot night"><ha-icon icon="mdi:weather-night"></ha-icon></span>
-      <span class="text"><span class="name">${t(this.hass, 'night.title')}</span>
-        <span class="sub">${open ? t(this.hass, 'night.short', { n: open }) : t(this.hass, 'night.all_set')}</span></span>
+    // Leaving switches lights and what plays
+    const on = sections.filter(s => s.key === 'lights' || s.key === 'media').reduce((n, s) => n + s.items.length, 0)
+    const button = (mode: CheckMode, icon: string, name: string, sub: string) => html`<button
+      @click=${() => window.dispatchEvent(new CustomEvent(GOOD_NIGHT_EVENT, { detail: { mode } }))}>
+      <span class="dot night"><ha-icon icon=${icon}></ha-icon></span>
+      <span class="text"><span class="name">${name}</span><span class="sub">${sub}</span></span>
     </button>`
+    return html`
+      ${night.night !== false ? button('night', 'mdi:weather-night', t(this.hass, 'night.title'),
+        open ? t(this.hass, 'night.short', { n: open }) : t(this.hass, 'night.all_set')) : nothing}
+      ${night.leave ? button('leave', 'mdi:home-export-outline', t(this.hass, 'leave.title'),
+        on ? t(this.hass, 'leave.short', { n: on }) : t(this.hass, 'night.all_set')) : nothing}`
   }
 
   protected updated() {
@@ -136,7 +145,7 @@ export class AdScenes extends BaseCard<ScenesConfig> {
   protected render() {
     const entities = this.config!.entities.map(id => this.hass!.states[id]).filter((e): e is HassEntity => !!e)
     return html`<div class="row" ${scrollRow()}>
-      ${this.config!.good_night ? this.nightButton(this.config!.good_night) : nothing}
+      ${this.config!.good_night ? this.checkButtons(this.config!.good_night) : nothing}
       ${entities.map(entity => {
         const feedback = this.feedback[entity.entity_id]
         const icon = feedback === 'ok' ? 'mdi:check' : feedback === 'error' ? 'mdi:alert-circle-outline'

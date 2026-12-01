@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { armService, nightAlarm, nightCheck, nightFixes } from '../src/good-night'
+import { armService, leaveTargets, nightAlarm, nightCheck, nightFixes, snapshotOf } from '../src/good-night'
 import { generateDashboard } from '../src/strategy'
 import { createHass } from '../dev/mock'
 import type { HomeAssistant } from '../src/types'
@@ -52,6 +52,15 @@ describe('good-night check', () => {
     expect(nightFixes(sections)).toHaveLength(6)
   })
 
+  it('leaving switches lights and what plays, doors and covers when ticked, and never keeps a lock for Undo', () => {
+    const sections = nightCheck(hass, {})
+    expect(leaveTargets(sections, { covers: false, locks: false }).map(i => i.entity))
+      .toEqual(['light.buro', 'media_player.sonos', 'media_player.tv'])
+    const all = leaveTargets(sections, { covers: true, locks: true })
+    expect(all.map(i => i.entity)).toContain('lock.haustur')
+    expect(snapshotOf(all)).toEqual(['light.buro', 'cover.buro_rollo', 'cover.garage', 'media_player.sonos', 'media_player.tv'])
+  })
+
   it('keeps to the dashboard\'s rooms', () => {
     expect(nightCheck(hass, { areas: ['flur'] }).map(s => s.key)).toEqual(['covers', 'locks'])
   })
@@ -87,6 +96,11 @@ describe('good-night alarm', () => {
     expect(nightAlarm(hass, { alarm: 'alarm_control_panel.b', alarm_mode: 'armed_home' })?.entity).toBe('alarm_control_panel.b')
   })
 
+  it('arms away on leaving, when the panel can', () => {
+    expect(nightAlarm(panel('disarmed', { supported_features: 7 }), {}, 'leave')?.mode).toBe('armed_away')
+    expect(nightAlarm(panel('disarmed', { supported_features: 1 }), {}, 'leave')).toBeUndefined()
+  })
+
   it('names the service for the mode', () => {
     expect(armService('armed_night')).toBe('alarm_arm_night')
     expect(armService('armed_home')).toBe('alarm_arm_home')
@@ -108,9 +122,12 @@ describe('good-night in the dashboard', () => {
     expect(nav.good_night).toEqual(scenes.good_night)
   })
 
-  it('goes with good_night: false', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', good_night: false }, createHass(true))
-    expect(cards(views, 'home').find((c: any) => c.type === 'custom:ad-scenes')?.good_night).toBeUndefined()
-    expect(cards(views, 'home').find((c: any) => c.type === 'custom:ad-nav-bar').good_night).toBeUndefined()
+  it('leaves "Leave home" alone with good_night: false, and goes with leave_home: false too', async () => {
+    const home = async (config: Record<string, unknown>) => cards((await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))).views, 'home')
+    const onlyLeave = (await home({ good_night: false })).find((c: any) => c.type === 'custom:ad-scenes').good_night
+    expect(onlyLeave).toMatchObject({ night: false, leave: true })
+    const none = await home({ good_night: false, leave_home: false })
+    expect(none.find((c: any) => c.type === 'custom:ad-scenes')?.good_night).toBeUndefined()
+    expect(none.find((c: any) => c.type === 'custom:ad-nav-bar').good_night).toBeUndefined()
   })
 })

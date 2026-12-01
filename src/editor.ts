@@ -638,6 +638,7 @@ export class AdStrategyEditor extends LitElement {
             <button aria-pressed=${(c.humidity_limit ?? HUMIDITY_LIMIT) === n} @click=${() => this.change({ humidity_limit: n === HUMIDITY_LIMIT ? undefined : n })}>${n}</button>`)}</div>`) : nothing}`)}
         ${this.section('mdi:weather-night', this.l('night.title'), html`
           ${this.toggle(this.l('ed.night_on'), c.good_night !== false, on => this.change({ good_night: on ? undefined : false }))}
+          ${this.toggle(this.l('ed.leave_on'), c.leave_home !== false, on => this.change({ leave_home: on ? undefined : false }))}
           ${c.good_night === false ? nothing : html`
             ${this.field(this.l('ed.night_scene'), this.singleEntityPicker((c.good_night || undefined)?.scene, ['scene', 'script', 'input_boolean', 'switch'],
               scene => this.change({ good_night: this.night({ scene }) })), this.l('ed.night_scene_hint'))}

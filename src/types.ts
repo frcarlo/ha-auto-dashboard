@@ -297,6 +297,8 @@ export interface StrategyConfig extends Look {
    * (a scene, script, helper or switch) and the alarm (the only panel in the rooms when unset); false removes it
    */
   good_night?: false | { scene?: string; alarm?: string; alarm_mode?: 'armed_home' | 'armed_night' | 'armed_away' }
+  /** false: no "Leave home" button beside it; leaving uses the same alarm, armed away */
+  leave_home?: boolean
   /** The face after a while without a touch; per user under users */
   face?: FaceConfig
   /** Options for the kiosk-mode plugin (hide HA's header and sidebar), passed on to it as they are */

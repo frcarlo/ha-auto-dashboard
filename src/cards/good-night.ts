@@ -1,13 +1,18 @@
 // The good-night window: what is still on or open, by kind, each with the tap that puts it right, then the button
 // that runs the night scene and arms the alarm. It opens on the "Good night" button in the scenes row (a window
 // event), over whatever page is showing; the nav bar puts one into HA's tree, like the quick search.
+// "Leave home" opens the same window for leaving: one button switches it all off after HA took a snapshot,
+// optionally locks, closes the covers and arms the alarm away, and "Undo" brings back what the snapshot kept.
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { tokens } from '../styles/tokens'
 import { t, type Key } from '../i18n'
 import { domainOf, entityIcon, entityName, isUnavailable } from '../presentation'
 import { groupOf } from '../model'
-import { armService, nightAlarm, nightCheck, nightFixes, type GoodNightSettings, type NightFix, type NightItem, type NightSection } from '../good-night'
+import {
+  LEAVE_SCENE, armService, leaveTargets, nightAlarm, nightCheck, nightFixes, snapshotOf,
+  type CheckMode, type GoodNightSettings, type NightFix, type NightItem, type NightSection,
+} from '../good-night'
 
 export interface GoodNightConfig extends BaseConfig {
   good_night: GoodNightSettings
@@ -17,23 +22,36 @@ export interface GoodNightConfig extends BaseConfig {
 export const GOOD_NIGHT_EVENT = 'ad-good-night'
 /** "Sleep well" stays this long before the window closes */
 const DONE_FOR = 2_500
+/** After leaving, "Undo" stays this long */
+const UNDO_FOR = 60_000
+/** scene.create's id for the snapshot before leaving */
+const LEAVE_SCENE_ID = LEAVE_SCENE.slice('scene.'.length)
 
 const FIX_LABEL: Record<string, Key> = {
   turn_off: 'night.off', close_cover: 'night.close', lock: 'night.lock', media_pause: 'night.pause',
 }
 
 export class AdGoodNight extends BaseCard<GoodNightConfig> {
-  static properties = { ...BaseCard.properties, shown: { state: true }, arm: { state: true }, code: { state: true }, phase: { state: true }, error: { state: true } }
+  static properties = {
+    ...BaseCard.properties, shown: { state: true }, mode: { state: true }, arm: { state: true }, code: { state: true }, phase: { state: true }, error: { state: true },
+    lock: { state: true }, closeCovers: { state: true }, snapshot: { state: true },
+  }
 
   shown = false
-  /** Arm the alarm with the scene */
+  mode: CheckMode = 'night'
+  /** Arm the alarm with the scene, or on leaving */
   arm = true
   code = ''
-  phase: 'check' | 'busy' | 'done' = 'check'
+  phase: 'check' | 'busy' | 'done' | 'undone' = 'check'
   error = ''
+  /** Leaving: lock the doors, close the covers too */
+  lock = true
+  closeCovers = false
+  /** Leaving took a snapshot to undo */
+  snapshot = false
   private doneTimer?: number
 
-  private onOpen = () => this.open()
+  private onOpen = (e: Event) => this.open((e as CustomEvent<{ mode?: CheckMode } | undefined>).detail?.mode ?? 'night')
   private onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this.shown) this.close()
   }
@@ -51,14 +69,19 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
     this.close()
   }
 
-  open() {
+  open(mode: CheckMode = 'night') {
     if (!this.config) return
     window.clearTimeout(this.doneTimer)
     this.shown = true
+    this.mode = mode
     this.phase = 'check'
     this.error = ''
     this.code = ''
-    this.arm = true
+    // At night the alarm goes on by default; away only when ticked, as someone may still be home
+    this.arm = mode === 'night'
+    this.lock = true
+    this.closeCovers = false
+    this.snapshot = false
   }
 
   close() {
@@ -76,8 +99,8 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
   protected watched() {
     if (!this.shown || !this.hass || !this.config) return []
     const s = this.config.good_night
-    const alarm = nightAlarm(this.hass, s)
-    return [...this.shownIds, ...this.sections.flatMap(x => x.items.map(i => i.entity)), ...(alarm ? [alarm.entity] : []), ...(s.scene ? [s.scene] : [])]
+    const alarm = nightAlarm(this.hass, s, this.mode)
+    return [...this.shownIds, LEAVE_SCENE, ...this.sections.flatMap(x => x.items.map(i => i.entity)), ...(alarm ? [alarm.entity] : []), ...(s.scene ? [s.scene] : [])]
   }
 
   protected updated() {
@@ -96,13 +119,53 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
       const key = `${item.fix.domain}.${item.fix.service}`
       calls.get(key)?.ids.push(item.entity) ?? calls.set(key, { fix: item.fix, ids: [item.entity] })
     }
-    for (const { fix, ids } of calls.values()) void this.call(fix.domain, fix.service, ids)?.catch(() => undefined)
+    return Promise.allSettled([...calls.values()].map(({ fix, ids }) => this.call(fix.domain, fix.service, ids)))
   }
 
   /** The alarm is armed with the scene: there is one, it isn't armed yet, the box is ticked and the user may */
   private arming() {
-    const alarm = nightAlarm(this.hass!, this.config!.good_night)
+    const alarm = nightAlarm(this.hass!, this.config!.good_night, this.mode)
     return alarm && this.arm && !alarm.armed && this.canControl(alarm.entity) ? alarm : undefined
+  }
+
+  /** What leaving switches: lights and what plays, the doors and covers when ticked, what the user may switch */
+  private leaving(sections: NightSection[]) {
+    return leaveTargets(sections, { covers: this.closeCovers, locks: this.lock }).filter(i => this.canControl(i.entity))
+  }
+
+  /** Snapshot first, then everything off at once, the doors locked, the alarm armed away; "Undo" stays a minute */
+  private async leave() {
+    const targets = this.leaving(this.sections)
+    const keep = snapshotOf(targets)
+    const alarm = this.arming()
+    this.phase = 'busy'
+    this.error = ''
+    try {
+      // HA keeps the house as it is now, so Undo can put it back
+      if (keep.length) await this.hass!.callService('scene', 'create', { scene_id: LEAVE_SCENE_ID, snapshot_entities: keep })
+      this.snapshot = keep.length > 0
+      await this.fixAll(targets)
+      if (alarm) await this.call('alarm_control_panel', armService(alarm.mode), alarm.entity, alarm.code && this.code ? { code: this.code } : {})
+    } catch (e) {
+      this.phase = 'check'
+      this.error = t(this.hass, 'night.failed', { error: (e as { message?: string })?.message ?? String(e) })
+      return
+    }
+    this.phase = 'done'
+    this.doneTimer = window.setTimeout(() => this.close(), UNDO_FOR)
+  }
+
+  /** Back as it was before leaving: lights, music and covers; locks and the alarm stay as they are */
+  private async undo() {
+    window.clearTimeout(this.doneTimer)
+    try {
+      await this.hass!.callService('scene', 'turn_on', {}, { entity_id: LEAVE_SCENE })
+    } catch (e) {
+      this.error = t(this.hass, 'night.failed', { error: (e as { message?: string })?.message ?? String(e) })
+      return
+    }
+    this.phase = 'undone'
+    this.doneTimer = window.setTimeout(() => this.close(), DONE_FOR)
   }
 
   /** The night scene and the alarm; then "sleep well" and the window closes */
@@ -134,10 +197,11 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
       : this.waiting(item.entity) ? html`<span class="state busy">${t(this.hass, 'wait.switching')}</span>`
       : html`<span class="state">${[item.area, said].filter(Boolean).join(' · ')}</span>`
     const disabled = isUnavailable(entity) || !this.canControl(item.entity) || this.waiting(item.entity)
+    // Leaving does it all with one button; the list only shows what it will find
     return html`<li>
       <ha-icon icon=${entity.attributes.icon ?? entityIcon(entity)}></ha-icon>
       <span class="text"><span class="name">${item.name ?? entityName(entity)}</span>${state}</span>
-      ${item.fix ? html`<button class="fix" ?disabled=${disabled} @click=${() => this.fix(item)}>${t(this.hass,
+      ${item.fix && this.mode === 'night' ? html`<button class="fix" ?disabled=${disabled} @click=${() => this.fix(item)}>${t(this.hass,
         groupOf(entity) === 'awning' ? 'night.retract' : FIX_LABEL[item.fix.service] ?? 'night.off')}</button>` : nothing}
     </li>`
   }
@@ -146,14 +210,26 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
     const fixable = s.items.filter(i => i.fix)
     return html`<section>
       <h3><span>${t(this.hass, `night.${s.key}` as Key)}</span><span class="n">${s.items.length}</span>
-        ${fixable.length > 1 ? html`<button class="link" @click=${() => this.fixAll(fixable)}>${t(this.hass, `night.all_${s.key}` as Key)}</button>` : nothing}
+        ${fixable.length > 1 && this.mode === 'night' ? html`<button class="link" @click=${() => this.fixAll(fixable)}>${t(this.hass, `night.all_${s.key}` as Key)}</button>` : nothing}
       </h3>
       <ul>${s.items.map(i => this.row(i, s.key))}</ul>
     </section>`
   }
 
+  /** Leaving: lock the doors and close the covers too, each when there is something to do */
+  private leaveOptions(sections: NightSection[]) {
+    const count = (key: NightSection['key']) => sections.find(x => x.key === key)?.items.filter(i => i.fix && this.canControl(i.entity)).length ?? 0
+    const box = (label: string, checked: boolean, set: (v: boolean) => void) => html`<label class="toggle">
+      <input type="checkbox" .checked=${checked} @change=${(e: Event) => set((e.target as HTMLInputElement).checked)}><span>${label}</span></label>`
+    const locks = count('locks')
+    const covers = count('covers')
+    return html`
+      ${locks ? html`<div class="option"><ha-icon icon="mdi:lock-outline"></ha-icon>${box(t(this.hass, 'leave.lock', { n: locks }), this.lock, v => { this.lock = v })}</div>` : nothing}
+      ${covers ? html`<div class="option"><ha-icon icon="mdi:window-shutter"></ha-icon>${box(t(this.hass, 'leave.covers', { n: covers }), this.closeCovers, v => { this.closeCovers = v })}</div>` : nothing}`
+  }
+
   private alarmRow() {
-    const alarm = nightAlarm(this.hass!, this.config!.good_night)
+    const alarm = nightAlarm(this.hass!, this.config!.good_night, this.mode)
     if (!alarm) return nothing
     const name = entityName(this.hass!.states[alarm.entity])
     if (alarm.armed) return html`<div class="alarm"><ha-icon icon="mdi:shield-check"></ha-icon><span>${t(this.hass, 'night.armed', { name })}</span></div>`
@@ -217,7 +293,14 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
     .calm span { font-size: var(--ad-fs-m); opacity: var(--ad-o2); }
     footer { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 1px solid rgba(var(--ad-on-surface), 0.08); }
     .alarm { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 8px; font-size: var(--ad-fs-s); }
-    .alarm > ha-icon { --mdc-icon-size: 22px; color: rgb(var(--ad-primary)); }
+    .alarm > ha-icon, .option > ha-icon { --mdc-icon-size: 22px; color: rgb(var(--ad-primary)); }
+    .option { display: flex; align-items: center; gap: 10px; font-size: var(--ad-fs-s); }
+    .option + .option, .option + .alarm { padding-top: 0; }
+    .restore { justify-content: center; }
+    .undo { min-height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: rgba(var(--ad-on-surface), 0.08); font-size: var(--ad-fs-m); font-weight: 600; }
+    .undo ha-icon { --mdc-icon-size: 22px; }
+    .calm .done-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 12px; }
     .toggle { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
     .toggle input { width: 20px; height: 20px; accent-color: rgb(var(--ad-primary)); margin: 0; }
     .code { all: unset; box-sizing: border-box; width: 140px; min-height: 44px; padding: 0 12px; border-radius: 12px;
@@ -231,44 +314,61 @@ export class AdGoodNight extends BaseCard<GoodNightConfig> {
   protected render() {
     if (!this.shown || !this.hass || !this.config) return nothing
     const s = this.config.good_night
+    const leave = this.mode === 'leave'
     const sections = this.sections
     this.shownIds = sections.flatMap(x => x.items.map(i => i.entity))
-    const fixes = nightFixes(sections)
+    const fixes = leave ? [] : nightFixes(sections)
     const open = sections.reduce((n, x) => n + x.items.length, 0)
     const alarm = this.arming()
-    const scene = s.scene ? this.hass.states[s.scene] : undefined
-    const doing = [scene ? entityName(scene) : '', alarm ? t(this.hass, 'night.alarm_on', { mode: t(this.hass, `night.mode_${alarm.mode}` as Key) }) : ''].filter(Boolean)
-    const title = t(this.hass, 'night.title')
+    const scene = !leave && s.scene ? this.hass.states[s.scene] : undefined
+    const targets = leave ? this.leaving(sections) : []
+    const mode = alarm ? t(this.hass, 'night.alarm_on', { mode: t(this.hass, `night.mode_${alarm.mode}` as Key) }) : ''
+    const doing = leave
+      ? [targets.length ? t(this.hass, targets.length === 1 ? 'leave.what_one' : 'leave.what', { n: targets.length }) : '', mode].filter(Boolean)
+      : [scene ? entityName(scene) : '', mode].filter(Boolean)
+    const title = t(this.hass, leave ? 'leave.title' : 'night.title')
+    const icon = leave ? 'mdi:home-export-outline' : 'mdi:weather-night'
+    const sheet = (content: unknown) => html`<div class="veil" @click=${() => this.close()}></div>
+      <div class="sheet card" role="dialog" aria-modal="true" aria-label=${title}>${content}</div>`
+
+    if (this.phase === 'undone') return sheet(html`<div class="calm"><ha-icon icon="mdi:restore"></ha-icon><strong>${t(this.hass, 'leave.undone')}</strong></div>`)
+    if (this.phase === 'done' && !leave) return sheet(html`<div class="calm"><ha-icon icon=${icon}></ha-icon><strong>${t(this.hass, 'night.sleep_well')}</strong></div>`)
     if (this.phase === 'done') {
-      return html`<div class="veil" @click=${() => this.close()}></div>
-        <div class="sheet card" role="dialog" aria-modal="true" aria-label=${title}>
-          <div class="calm"><ha-icon icon="mdi:weather-night"></ha-icon><strong>${t(this.hass, 'night.sleep_well')}</strong></div>
-        </div>`
+      return sheet(html`<div class="calm">
+        <ha-icon icon="mdi:check-circle-outline"></ha-icon><strong>${t(this.hass, 'leave.done')}</strong>
+        <div class="done-actions">
+          ${this.error ? html`<span class="error">${this.error}</span>` : nothing}
+          ${this.snapshot ? html`<button class="undo" @click=${() => this.undo()}><ha-icon icon="mdi:undo-variant"></ha-icon><span>${t(this.hass, 'leave.undo')}</span></button>` : nothing}
+          <button class="go" @click=${() => this.close()}><span>${t(this.hass, 'night.done')}</span></button>
+        </div>
+      </div>`)
     }
-    return html`
-      <div class="veil" @click=${() => this.close()}></div>
-      <div class="sheet card" role="dialog" aria-modal="true" aria-label=${title}>
+    // Home again: what leaving switched off last time can come back
+    const restore = leave && this.hass.states[LEAVE_SCENE]
+    return sheet(html`
         <header>
-          <ha-icon icon="mdi:weather-night"></ha-icon>
+          <ha-icon icon=${icon}></ha-icon>
           <div class="title"><strong>${title}</strong>
             <span>${open ? t(this.hass, open === 1 ? 'night.open_one' : 'night.open', { n: open }) : t(this.hass, 'night.all_set')}</span></div>
           <button class="close" aria-label=${t(this.hass, 'popup.close')} @click=${() => this.close()}><ha-icon icon="mdi:close"></ha-icon></button>
         </header>
         ${fixes.length > 1 ? html`<button class="all" @click=${() => this.fixAll(fixes)}>
           <ha-icon icon="mdi:check-all"></ha-icon><span>${t(this.hass, 'night.fix_all')}</span><span class="n">${fixes.length}</span></button>` : nothing}
+        ${restore ? html`<button class="all restore" @click=${() => this.undo()}>
+          <ha-icon icon="mdi:restore"></ha-icon><span>${t(this.hass, 'leave.restore')}</span></button>` : nothing}
         <div class="body">
           ${sections.length ? sections.map(x => this.section(x))
             : html`<div class="calm"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${t(this.hass, 'night.nothing')}</span></div>`}
         </div>
         <footer>
+          ${leave ? this.leaveOptions(sections) : nothing}
           ${this.alarmRow()}
           ${this.error ? html`<span class="error">${this.error}</span>` : nothing}
           <button class="go" ?disabled=${this.phase === 'busy' || (!!alarm?.code && !this.code)}
-            @click=${() => (doing.length ? this.goodNight() : this.close())}>
+            @click=${() => (!doing.length ? this.close() : leave ? this.leave() : this.goodNight())}>
             <span>${doing.length ? title : t(this.hass, 'night.done')}</span>
             ${doing.length ? html`<small>${doing.join(' · ')}</small>` : nothing}
           </button>
-        </footer>
-      </div>`
+        </footer>`)
   }
 }

@@ -2,6 +2,8 @@
 // fixes it (a light off, a cover closed, a lock locked, music paused). Windows and doors are shown, as nobody
 // can close them from here, and so are appliances still running. At the end the night scene runs and the alarm
 // is armed, when the dashboard has them.
+// Leaving home looks at the same things: everything goes off at once, after HA took a snapshot, so "Undo" puts
+// the lights, music and covers back as they were.
 import { appliancePhase, type Appliance } from './appliances'
 import { allEntities, entityAreaId, groupOf, type Hide } from './model'
 import { deviceClassOf, domainOf, entityName, OPENING_CLASSES } from './presentation'
@@ -19,7 +21,13 @@ export interface GoodNightSettings {
   alarm?: string
   alarm_mode?: AlarmMode
   appliances?: Appliance[]
+  /** false: no good-night button, only leaving home */
+  night?: boolean
+  /** The "Leave home" button beside it */
+  leave?: boolean
 }
+
+export type CheckMode = 'night' | 'leave'
 
 export type NightGroup = 'lights' | 'covers' | 'locks' | 'media' | 'openings' | 'appliances'
 
@@ -118,17 +126,18 @@ export interface NightAlarm {
 }
 
 /**
- * The alarm the check arms: the one set, else the only panel in the dashboard's rooms. Night mode when the panel
- * has one, else home; never away by itself, which would trip on the first trip downstairs.
+ * The alarm the check arms: the one set, else the only panel in the dashboard's rooms. At night the night mode when
+ * the panel has one, else home; never away, which would trip on the first trip downstairs. Leaving arms away.
  */
-export function nightAlarm(hass: HomeAssistant, settings: GoodNightSettings): NightAlarm | undefined {
+export function nightAlarm(hass: HomeAssistant, settings: GoodNightSettings, purpose: CheckMode = 'night'): NightAlarm | undefined {
   const panels = settings.alarm ? [settings.alarm]
     : allEntities(hass, settings.hide, settings.areas).filter(e => domainOf(e.entity_id) === 'alarm_control_panel').map(e => e.entity_id)
   const entity = panels.length === 1 ? hass.states[panels[0]!] : undefined
   if (!entity || ['unavailable', 'unknown'].includes(entity.state)) return undefined
   const features = Number(entity.attributes.supported_features) || 0
-  // A panel that tells no features (older integrations) is taken to have home
-  const mode = settings.alarm_mode ?? (!features ? 'armed_home' : features & ARM_NIGHT ? 'armed_night' : features & ARM_HOME ? 'armed_home' : undefined)
+  // A panel that tells no features (older integrations) is taken to have home and away. Leaving arms away.
+  const mode = purpose === 'leave' ? 'armed_away'
+    : settings.alarm_mode ?? (!features ? 'armed_home' : features & ARM_NIGHT ? 'armed_night' : features & ARM_HOME ? 'armed_home' : undefined)
   if (!mode || (features && !(features & FEATURE[mode]))) return undefined
   return {
     entity: entity.entity_id,
@@ -140,3 +149,18 @@ export function nightAlarm(hass: HomeAssistant, settings: GoodNightSettings): Ni
 
 /** The service that arms the panel in that mode */
 export const armService = (mode: AlarmMode) => `alarm_arm_${mode.slice('armed_'.length)}`
+
+/** The scene HA keeps of the house as it was before leaving; "Undo" turns it on */
+export const LEAVE_SCENE = 'scene.auto_dashboard_before_leaving'
+
+/** What leaving switches, and so what the snapshot keeps: lights and what plays, the covers when they close too */
+export function leaveTargets(sections: NightSection[], options: { covers: boolean; locks: boolean }): NightItem[] {
+  return sections.filter(s => s.key === 'lights' || s.key === 'media' || (options.covers && s.key === 'covers') || (options.locks && s.key === 'locks'))
+    .flatMap(s => s.items.filter(i => i.fix))
+}
+
+/**
+ * The entities the snapshot keeps. Locks stay out: "Undo" must never unlock the door. The alarm stays out too;
+ * disarming it wants its code.
+ */
+export const snapshotOf = (targets: NightItem[]) => targets.filter(i => i.fix?.domain !== 'lock').map(i => i.entity)

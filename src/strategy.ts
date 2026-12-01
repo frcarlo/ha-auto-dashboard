@@ -342,15 +342,19 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const moreInfoRules = config.more_info && typeof config.more_info === 'object' && Object.keys(config.more_info).length ? config.more_info : undefined
   const moreInfo: MoreInfoSettings | undefined = musicPlayers.length || moreInfoRules
     ? { players: musicPlayers, ...(moreInfoRules ? { rules: moreInfoRules } : {}) } : undefined
-  // The good-night check: the dashboard's rooms and filters, the night scene and the alarm; its button opens it from Home
+  // The good-night check and leaving home: the dashboard's rooms and filters, the night scene and the alarm;
+  // their buttons open them from Home
   const night = config.good_night === false ? undefined : config.good_night ?? {}
-  const goodNight: GoodNightSettings | undefined = night ? {
+  const leaveHome = config.leave_home !== false
+  const goodNight: GoodNightSettings | undefined = night || leaveHome ? {
     ...(areaIds ? { areas: areaIds } : {}),
     ...(Object.values(hide).some(v => v?.length) ? { hide } : {}),
-    ...(night.scene ? { scene: night.scene } : {}),
-    ...(night.alarm ? { alarm: night.alarm } : {}),
-    ...(night.alarm_mode ? { alarm_mode: night.alarm_mode } : {}),
+    ...(night?.scene ? { scene: night.scene } : {}),
+    ...(night?.alarm ? { alarm: night.alarm } : {}),
+    ...(night?.alarm_mode ? { alarm_mode: night.alarm_mode } : {}),
     ...(appliances.length ? { appliances } : {}),
+    ...(night ? {} : { night: false }),
+    ...(leaveHome ? { leave: true } : {}),
   } : undefined
   const nav = fullWidth([{
     type: 'custom:ad-nav-bar', items: navItems.filter(i => !ownHidden.has(i.path)), position, ...(config.ha_colors === false ? { ha_colors: false } : {}),

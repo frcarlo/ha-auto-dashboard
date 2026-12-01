@@ -882,7 +882,18 @@ async function musicResponse(msg: Record<string, any>, states: Record<string, Ha
 }
 
 /** Applies a service call to the fake states, so the harness reacts like HA would. */
+/** Scenes made by scene.create: what each kept, put back when it is turned on */
+const snapshots = new Map<string, Record<string, HassEntity>>()
+
 export function applyService(hass: HomeAssistant, called: string, service: string, data: Record<string, any> = {}, target: Record<string, any> = {}): HomeAssistant {
+  // scene.create with snapshot_entities keeps their states; turning that scene on puts them back
+  if (called === 'scene' && service === 'create') {
+    const id = `scene.${data.scene_id}`
+    snapshots.set(id, Object.fromEntries((data.snapshot_entities ?? []).map((e: string) => [e, hass.states[e]]).filter(([, st]: [string, unknown]) => st)))
+    return { ...hass, states: { ...hass.states, [id]: { entity_id: id, state: 'unknown', attributes: { friendly_name: data.scene_id, entity_id: data.snapshot_entities } } } }
+  }
+  const restore = called === 'scene' && service === 'turn_on' ? [].concat(target.entity_id ?? []).map((id: string) => snapshots.get(id)).filter(Boolean) : []
+  if (restore.length) return { ...hass, states: { ...hass.states, ...Object.assign({}, ...restore) } }
   const ids: string[] = [].concat(target.entity_id ?? [])
   const states = { ...hass.states }
   for (const id of ids) {
