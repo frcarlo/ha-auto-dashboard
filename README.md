@@ -264,7 +264,7 @@ A tap on a device usually opens Home Assistant's dialog. `more_info` puts someth
 - **`player`:** the dashboard's own player for a speaker: the big view of the music page with cover, lyrics and the bar, plus the queue and the speakers to group or switch to. Speakers that play music (Music Assistant, Spotify) open it without any entry; `media_player: false` turns that off.
 - **`false`:** HA's dialog.
 
-The window opens for taps on the dashboard's own cards, on HA's cards between them and in the quick search. The ⋮ button in its head opens HA's dialog after all, for settings, history and related entities. In the editor the rules are under "Pages" → "Window on tap"; it offers the cards that have registered with HA's card picker. Options beyond a card's type stay in the YAML.
+The window opens for taps on the dashboard's own cards, on HA's cards between them and in the quick search. The ⋮ button in its head opens HA's dialog after all, for settings, history and related entities. In Chrome and Edge on a computer, the player's window has a button that pops it out of the browser: a small window of its own that stays on top of all others and can be moved anywhere on the desktop. It stays live while the dashboard's tab is open, even in the background; closing the tab closes it too. Other browsers, the Companion app and phones don't have such windows, so the button doesn't show there. In the editor the rules are under "Pages" → "Window on tap"; it offers the cards that have registered with HA's card picker. Options beyond a card's type stay in the YAML.
 
 ### Users
 

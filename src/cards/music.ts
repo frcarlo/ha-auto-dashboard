@@ -174,6 +174,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
   private nowFrom: View = 'home'
   /** In the window for one speaker: another one picked there, not remembered beyond it */
   private soloPick?: string
+  private doc?: Document
   private lastLine = -2
   /** Height of the page on screen, 0 where it scrolls as a whole */
   fit = 0
@@ -557,12 +558,14 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
 
   connectedCallback() {
     super.connectedCallback()
+    // The document it is in: HA's, or the window the player was popped out into
+    this.doc = this.ownerDocument
     // Every second for the progress bar; the lyrics want it finer
     this.timer = window.setInterval(() => {
-      if (this.player?.state !== 'playing' || document.visibilityState === 'hidden') return
+      if (this.player?.state !== 'playing' || this.doc?.visibilityState === 'hidden') return
       if (this.view === 'now' || Date.now() - this.now >= 1000) this.now = Date.now()
     }, 250)
-    document.addEventListener('click', this.closeMenu)
+    this.doc.addEventListener('click', this.closeMenu)
     window.addEventListener('resize', this.measure)
   }
 
@@ -570,7 +573,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     super.disconnectedCallback()
     window.clearInterval(this.timer)
     window.clearTimeout(this.messageTimer)
-    document.removeEventListener('click', this.closeMenu)
+    this.doc?.removeEventListener('click', this.closeMenu)
     window.removeEventListener('resize', this.measure)
     this.stopListening?.()
     this.stopListening = undefined
@@ -1153,7 +1156,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
         @click=${(e: Event) => {
           e.stopPropagation()
           // Low on the screen the menu opens upwards, clear of the player bar
-          this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > window.innerHeight / 2
+          this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > (this.doc?.defaultView ?? window).innerHeight / 2
           this.menu = open ? undefined : item.uri
           this.panel = undefined
         }}><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
@@ -1451,7 +1454,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
         <button class="icon-btn" aria-label="Menü" aria-haspopup="menu" aria-expanded=${open} ?disabled=${!ctl}
           @click=${(e: Event) => {
             e.stopPropagation()
-            this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > window.innerHeight / 2
+            this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > (this.doc?.defaultView ?? window).innerHeight / 2
             this.menu = open ? undefined : key
           }}><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
         ${open ? html`<div class="menu ${this.menuUp ? 'up' : ''}" role="menu">

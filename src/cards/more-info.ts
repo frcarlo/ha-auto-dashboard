@@ -10,6 +10,7 @@ import { t } from '../i18n'
 import { entityName } from '../presentation'
 import { entityAreaId } from '../model'
 import { cardReady, moreInfoFor, type MoreInfoSettings, type MoreInfoTarget } from '../more-info'
+import { canPopOut, feedPopOut, popOut } from '../pop-out'
 import type { HomeAssistant } from '../types'
 
 export interface MoreInfoConfig extends BaseConfig, MoreInfoSettings {}
@@ -71,6 +72,7 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
 
   protected shouldUpdate(changed: Map<string | number | symbol, unknown>) {
     if (this.content && changed.has('hass')) this.content.hass = this.hass
+    if (changed.has('hass')) feedPopOut(this.hass)
     // Only the head shows states of its own; the content updates itself
     if (changed.has('hass') && changed.size === 1) {
       const old = changed.get('hass') as HomeAssistant | undefined
@@ -105,6 +107,18 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
   close() {
     this.shown = undefined
     this.content = undefined
+  }
+
+  /** The player into a window of its own, on top of all others, which can go anywhere on the desktop */
+  private async popOut() {
+    const entityId = this.shown?.entityId
+    if (!entityId || this.shown?.target.kind !== 'player') return
+    const el = document.createElement('ad-pop-player') as Content
+    el.setConfig?.({
+      type: 'custom:ad-pop-player', players: this.config?.players ?? [], solo: entityId,
+      theme: this.config?.theme, primary_color: this.config?.primary_color, access: this.config?.access,
+    })
+    if (await popOut(el, this.hass, { width: 420, height: 640 })) this.close()
   }
 
   /** HA's own dialog after all, for what only it has (settings, history, related) */
@@ -165,6 +179,8 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
       <div class="sheet card ${target.kind}" role="dialog" aria-modal="true" aria-label=${name}>
         <header>
           <div class="title">${area ? html`<span>${area}</span>` : nothing}<strong>${name}</strong></div>
+          ${target.kind === 'player' && canPopOut() ? html`<button class="icon" aria-label=${t(this.hass, 'mi.pop_out')} title=${t(this.hass, 'mi.pop_out')}
+            @click=${() => void this.popOut()}><ha-icon icon="mdi:picture-in-picture-top-right"></ha-icon></button>` : nothing}
           <button class="icon" aria-label=${t(this.hass, 'mi.native')} title=${t(this.hass, 'mi.native')} @click=${() => this.native()}>
             <ha-icon icon="mdi:dots-vertical"></ha-icon></button>
           <button class="icon close" aria-label=${t(this.hass, 'popup.close')} @click=${() => this.close()}><ha-icon icon="mdi:close"></ha-icon></button>

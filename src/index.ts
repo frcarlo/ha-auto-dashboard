@@ -10,6 +10,7 @@ import { AdActivity } from './cards/activity'
 import { AdSettings } from './cards/settings'
 import { AdHeader } from './cards/header'
 import { AdNavBar } from './cards/nav-bar'
+import { AdPopPlayer } from './cards/pop-player'
 import { AdGroupHeading } from './cards/group-heading'
 import { AdRoomHeader } from './cards/room-header'
 import { AdClimateRoom } from './cards/climate-room'
@@ -100,6 +101,7 @@ define('ad-cameras', AdCameras)
 define('ad-activity', AdActivity)
 define('ad-settings', AdSettings)
 define('ad-music', AdMusic)
+define('ad-pop-player', AdPopPlayer)
 define('ad-popup', AdPopup)
 define('ad-school', AdSchool)
 define('ad-strategy-editor', AdStrategyEditor)
