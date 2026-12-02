@@ -328,6 +328,9 @@ function climateReading(climates: HassEntity[], attribute: string, unit: string)
   return undefined
 }
 
+/** Words for a sensor that sits in an appliance or outdoors */
+const ELSEWHERE = /k(ü|ue|u)hlschrank|gefrier|tiefk(ü|ue|u)hl|fridge|freezer|refrigerator|au(ß|ss)en|outdoor|outside/i
+
 /**
  * The room's temperature and humidity: the sensors picked for the area in HA, else what the thermostat measures,
  * else the first working sensor. The thermostat comes before loose sensors, which may sit in a fridge or outside.
@@ -335,8 +338,9 @@ function climateReading(climates: HassEntity[], attribute: string, unit: string)
 export function roomSummary(entities: HassEntity[], area?: AreaRegistryEntry, states?: Record<string, HassEntity>): RoomSummary {
   const picked = (id?: string | null) => (id ? states?.[id] : undefined)
   const climates = entities.filter(e => domainOf(e.entity_id) === 'climate')
+  // A sensor in the fridge or outside the window measures somewhere else than the room
   const firstWorking = (deviceClass: string, unit: string) => entities
-    .filter(e => domainOf(e.entity_id) === 'sensor' && deviceClassOf(e) === deviceClass)
+    .filter(e => domainOf(e.entity_id) === 'sensor' && deviceClassOf(e) === deviceClass && !ELSEWHERE.test(`${e.entity_id} ${e.attributes.friendly_name ?? ''}`))
     .map(e => sensorReading(e, unit)).find(Boolean)
   const status = [
     ...entities.filter(e => domainOf(e.entity_id) === 'binary_sensor' && OPENING_CLASSES.includes(deviceClassOf(e) ?? '')),

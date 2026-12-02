@@ -64,12 +64,16 @@ describe('generateDashboard', () => {
     expect(cards.some(c => c.type === 'custom:ad-room-card')).toBe(true)
   })
 
-  it('shows the climate page as one card per room with its thermostat and readings', async () => {
+  it('shows the climate page as one card with the rooms by floor, each with its thermostat, readings and windows', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
     const cards = (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
-    const rooms = cards.filter(c => c.type === 'custom:ad-climate-room')
-    expect(new Set(rooms.map(c => c.area)).size).toBe(rooms.length)
-    expect(rooms.find(c => c.area === 'wohnzimmer')!.entities).toContain('climate.wohnzimmer')
+    const all = cards.filter(c => c.type === 'custom:ad-climate-rooms')
+    expect(all).toHaveLength(1)
+    const rooms = all[0]!.groups.flatMap((g: any) => g.rooms)
+    expect(new Set(rooms.map((c: any) => c.area)).size).toBe(rooms.length)
+    const living = rooms.find((c: any) => c.area === 'wohnzimmer')!
+    expect(living.entities).toContain('climate.wohnzimmer')
+    expect(living.windows).toEqual(['binary_sensor.wohnzimmer_fenster'])
     expect(cards.some(c => c.type === 'custom:ad-tile' && String(c.entity).startsWith('climate.wohnzimmer'))).toBe(false)
   })
 
@@ -255,16 +259,18 @@ describe('room page, favorites and scenes', () => {
     const byFloor = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
     const byRoom = await generateDashboard({ type: 'custom:auto-dashboard', page_floors: false }, hass)
     const headings = (views: typeof byRoom.views, path: string) => cards(views.find(v => v.path === path)!).filter(c => c.type === 'heading').map(c => c.heading)
-    for (const path of ['lights', 'climate', 'energy']) {
+    for (const path of ['lights', 'energy']) {
       expect(headings(byFloor.views, path).some(h => floorNames.includes(h))).toBe(true)
       expect(headings(byRoom.views, path).some(h => floorNames.includes(h))).toBe(false)
     }
     // The same tiles in the same order
     const tiles = (views: typeof byRoom.views) => cards(views.find(v => v.path === 'lights')!).filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
     expect(tiles(byRoom.views)).toEqual(tiles(byFloor.views))
-    // Climate has no list beside it: the rooms go into two sections side by side
-    const climate = (byRoom.views.find(v => v.path === 'climate') as any).sections.filter((s: any) => s.cards.some((c: any) => c.type === 'custom:ad-climate-room'))
-    expect(climate).toHaveLength(2)
+    // Climate lays its rooms out itself: by floor with their names, else in two halves without
+    const groups = (views: typeof byRoom.views) => cards(views.find(v => v.path === 'climate')!).find(c => c.type === 'custom:ad-climate-rooms')!.groups
+    expect(groups(byFloor.views).some((g: any) => floorNames.includes(g.title))).toBe(true)
+    expect(groups(byRoom.views)).toHaveLength(2)
+    expect(groups(byRoom.views).every((g: any) => g.title === undefined)).toBe(true)
   })
 
   it('favorites appear on Home and in their room; scenes default to all scenes', async () => {
@@ -344,8 +350,9 @@ describe('energy, maintenance, cameras and lists', () => {
     const climate = cards(views.find(v => v.path === 'climate')!)
     expect(climate.find(c => c.type === 'custom:ad-schedules')!.entities)
       .toEqual(expect.arrayContaining(['schedule.heizplan_wohnbereich', 'schedule.heizplan_bader', 'schedule.heizplan_boost_morgen']))
-    expect(climate.find(c => c.type === 'custom:ad-climate-room' && c.area === 'bad')!.schedules).toEqual(['schedule.heizplan_bader'])
-    expect(climate.find(c => c.type === 'custom:ad-climate-room' && c.area === 'schlafzimmer')!.schedules).toBeUndefined()
+    const rooms = climate.find(c => c.type === 'custom:ad-climate-rooms')!.groups.flatMap((g: any) => g.rooms)
+    expect(rooms.find((r: any) => r.area === 'bad')!.schedules).toEqual(['schedule.heizplan_bader'])
+    expect(rooms.find((r: any) => r.area === 'schlafzimmer')!.schedules).toBeUndefined()
     const hidden = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['schedule'] }, createHass(true))
     expect(cards(hidden.views.find(v => v.path === 'climate')!).some(c => c.type === 'custom:ad-schedules')).toBe(false)
   })

@@ -132,6 +132,15 @@ describe('roomSummary', () => {
     expect(summary.temperature).toMatchObject({ value: 21.4, entity: { entity_id: 'climate.wz' } })
     expect(summary.status.map(e => e.entity_id)).toEqual(['binary_sensor.wz_fenster'])
   })
+
+  it('takes no reading from the fridge or outside for the room', () => {
+    const humidity = (id: string, name: string, value: string) => st(id, value, { device_class: 'humidity', unit_of_measurement: '%', friendly_name: name })
+    const summary = roomSummary([
+      humidity('sensor.thermometer_kuhlschrank_luftfeuchtigkeit', 'Thermometer Kühlschrank Luftfeuchtigkeit', '81'),
+      humidity('sensor.kuche_luftfeuchte', 'Küche Luftfeuchte', '52'),
+    ])
+    expect(summary.humidity).toMatchObject({ value: 52, entity: { entity_id: 'sensor.kuche_luftfeuchte' } })
+  })
 })
 
 describe('isOutlet', () => {

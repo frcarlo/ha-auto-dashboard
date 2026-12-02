@@ -227,6 +227,9 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   // Heating plans: HA's schedule helpers, house-wide like the calendars, edited on the climate page
   const schedules = config.hide_domains?.includes('schedule') ? [] : allEntities(hass, hide).filter(ofDomain('schedule')).map(e => e.entity_id)
   const roomSchedules = (areaId: string) => schedules.filter(id => entityAreaId(hass, id) === areaId)
+  // The rooms' window contacts, for "Window open" on the climate page
+  const windows = windowContacts(hass, allIds)
+  const roomWindows = (areaId: string) => windows.filter(id => entityAreaId(hass, id) === areaId)
 
   // Domain pages: which entities, and how the header counts and acts on them
   const domainPages = [
@@ -242,10 +245,17 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       pick: (e: HassEntity) => groupOf(e) === 'climate' ||
         (domainOf(e.entity_id) === 'sensor' && ['temperature', 'humidity'].includes(e.attributes.device_class)),
       counts: (e: HassEntity) => groupOf(e) === 'climate',
-      // One card per room: the thermostat in the middle, all readings of the room beneath
-      roomCard: (area: AreaRegistryEntry, entities: HassEntity[]): Card => ({
-        type: 'custom:ad-climate-room', area: area.area_id, path: areaPath(area.area_id), entities: entities.map(e => e.entity_id),
-        ...(roomSchedules(area.area_id).length ? { schedules: roomSchedules(area.area_id) } : {}), ...look,
+      // The rooms by floor in one card, as compact cards or a list: the thermostat, the room's humidity, the window
+      roomsCard: (groups: { title?: string; rooms: { area: AreaRegistryEntry; entities: HassEntity[] }[] }[]): Card => ({
+        type: 'custom:ad-climate-rooms', ...look,
+        groups: groups.map(g => ({
+          ...(g.title ? { title: g.title } : {}),
+          rooms: g.rooms.map(({ area, entities }) => ({
+            area: area.area_id, path: areaPath(area.area_id), entities: entities.map(e => e.entity_id),
+            ...(roomSchedules(area.area_id).length ? { schedules: roomSchedules(area.area_id) } : {}),
+            ...(roomWindows(area.area_id).length ? { windows: roomWindows(area.area_id) } : {}),
+          })),
+        })),
       }),
       // The week of each plan beneath the rooms, a day to change on a tap
       after: (): Section[] => schedules.length ? [fullWidth([
@@ -640,7 +650,6 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         type: 'grid' as const,
         column_span: 2,
         cards: titled(group.title, rooms.flatMap(({ area, entities }) => {
-          if (page.roomCard) return [page.roomCard(area, entities)]
           const roomHeading = { icon: area.icon ?? undefined, path: areaPath(area.area_id), sub: true }
           const tiles = (list: HassEntity[]) => list.map(e => tile(e, area.name))
           const kinds = page.split ? [...new Set(entities.map(page.split))] : []
@@ -658,8 +667,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     }).filter(section => section.cards.length)
     const placed = new Set(areas.flatMap(area => inArea(area.area_id)))
     const rest = page.entities.filter(e => !placed.has(e))
+    // A page that lays out its rooms itself gets them by floor in one card
+    const roomGroups = () => pageGroups(area => inArea(area.area_id).length > 0)
+      .map(group => ({ title: group.title, rooms: group.areas.map(area => ({ area, entities: inArea(area.area_id) })) }))
     const content: Section[] = page.whole ? [fullWidth(page.whole())] : [
-      ...floorSections,
+      ...('roomsCard' in page && page.roomsCard ? [fullWidth([page.roomsCard(roomGroups())])] : floorSections),
       ...(rest.length ? [{ type: 'grid' as const, column_span: 2, cards: [heading(t(hass, 'other_rooms')), ...rest.map(e => tile(e))] }] : []),
       ...('after' in page && page.after ? page.after() : []),
     ]

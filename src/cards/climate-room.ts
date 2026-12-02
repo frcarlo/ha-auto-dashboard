@@ -1,10 +1,12 @@
-// One room on the climate page: the thermostat in the middle (measured value large, target with −/+ beneath,
-// both on the cold-to-warm scale), and below it every temperature and humidity reading the room has.
-// A room without a thermostat shows its main temperature there instead.
+// One room on the climate page, compact: the head with what the thermostat does (or that a window is open), the
+// measured value large with the room's humidity, the target with −/+, the cold-to-warm scale and the presets.
+// What only matters when setting things up (regulation, trend, the follow switch, every other reading) folds away
+// under "Details"; each device remembers which rooms it keeps open. A room without a thermostat shows its main
+// temperature instead. As a row, the room fits in one line of the list view.
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t, type Key } from '../i18n'
-import { roomSummary } from '../model'
+import { roomSummary, type Reading } from '../model'
 import { scheduleStatus } from '../schedules'
 import { domainOf, entityIcon, entityName, hvacColor, isUnavailable, shortName } from '../presentation'
 import { materials } from '../styles/materials'
@@ -20,6 +22,16 @@ interface ClimateRoomConfig extends BaseConfig {
   path?: string
   /** Heating plans that belong to the room */
   schedules?: string[]
+  /** The room's window contacts: one open says so in the head */
+  windows?: string[]
+  /** One line of the list instead of the card */
+  variant?: 'card' | 'row'
+}
+
+/** Rooms whose details are open, per device */
+const OPEN_KEY = 'ad-climate-details'
+const readOpen = (): string[] => {
+  try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[] } catch { return [] }
 }
 
 const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
@@ -33,7 +45,9 @@ const SEND_DELAY = 700
 const degree = (unit: string) => (/^°[CF]$/.test(unit) ? '°' : unit)
 
 export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
-  static properties = { ...BaseCard.properties, pending: { state: true }, pendingPreset: { state: true } }
+  static properties = { ...BaseCard.properties, pending: { state: true }, pendingPreset: { state: true }, open: { state: true } }
+  /** The details are unfolded */
+  open = false
   /** Targets tapped in but not yet confirmed by HA, per thermostat */
   pending = new Map<string, number>()
   /** Presets tapped but not yet confirmed by HA, per thermostat */
@@ -41,7 +55,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   private timers = new Map<string, number>()
 
   static styles = [tokens, materials, css`
-    :host { display: block; height: 100%; }
+    :host { display: block; height: 100%; container-type: inline-size; }
     .card { display: flex; flex-direction: column; padding: 16px 16px 12px; }
 
     .head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
@@ -58,16 +72,62 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     .mode.info { color: rgb(var(--ad-info)); opacity: 1; }
     .mode.error { color: rgb(var(--ad-error)); opacity: 1; }
 
-    /* The thermostat: the room's one large number. It takes the free height, so a short card next to a tall one stays balanced. */
-    .dial { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 0 4px; }
-    .dial + .dial { border-top: 1px solid rgba(var(--ad-on-surface), 0.06); }
+    /* The thermostat: the room's one large number with its humidity on the left, the target on the right. Content sits at
+       the top, so cards in a row line up whatever their height. */
+    .dial { display: flex; flex-direction: column; padding: 10px 0 2px; }
+    .dial + .dial { border-top: 1px solid rgba(var(--ad-on-surface), 0.06); margin-top: 8px; }
     .dial .label { font-size: var(--ad-fs-s); opacity: var(--ad-o2); margin-bottom: 4px; }
+    .main { display: flex; align-items: center; gap: 12px; }
+    /* The temperature with the humidity beneath, so the target fits beside them on a narrow card */
+    .reads { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+    .main .set { margin: 0 0 0 auto; }
+    .hum {
+      all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font-size: var(--ad-fs-s);
+      font-variant-numeric: tabular-nums; opacity: var(--ad-o2); white-space: nowrap;
+    }
+    .hum ha-icon { --mdc-icon-size: 16px; }
+    .hum small { margin-left: 1px; }
+    .hum:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; border-radius: 6px; }
+    .mode { display: inline-flex; align-items: center; gap: 4px; }
+    .mode ha-icon { --mdc-icon-size: 16px; }
+    .more {
+      all: unset; cursor: pointer; flex: none; width: 32px; height: 32px; margin: -4px -6px -4px 0; border-radius: 50%; display: grid; place-items: center;
+      opacity: var(--ad-o2); transition: background 0.2s ease, opacity 0.2s ease;
+    }
+    .more:hover { background: rgba(var(--ad-on-surface), 0.08); opacity: 1; }
+    .more:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
+    .more ha-icon { --mdc-icon-size: 20px; transition: transform 0.2s ease; }
+    .more[aria-expanded=true] ha-icon { transform: rotate(180deg); }
+    @media (prefers-reduced-motion: reduce) { .more ha-icon { transition: none; } }
+
+    /* One line of the list: room, status, temperature, humidity, target, preset */
+    .row {
+      /* Fixed widths for all but the names: each row is its own grid, and the columns must still line up */
+      display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 64px 64px 156px 132px; align-items: center; gap: 12px;
+      min-height: 52px; padding: 4px 12px; border-radius: 14px;
+    }
+    .row .room { font-size: var(--ad-fs-m); }
+    .row .mode { margin: 0; }
+    .row .cur { all: unset; cursor: pointer; font-size: var(--ad-fs-l); font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
+    .row .cur small { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
+    .row .cur:focus-visible { outline: 2px solid rgb(var(--ad-primary)); border-radius: 6px; }
+    .row .set { margin: 0; justify-content: center; }
+    .preset {
+      font: inherit; font-size: var(--ad-fs-s); color: inherit; min-height: 36px; padding: 0 8px; border-radius: 10px; min-width: 0;
+      border: 1px solid rgba(var(--ad-on-surface), 0.12); background: rgba(var(--ad-on-surface), 0.06);
+    }
+    .preset option { color: #111; }
+    @container (max-width: 620px) {
+      .row { grid-template-columns: minmax(0, 1fr) 56px 120px; gap: 8px; padding: 6px 8px; }
+      .row .mode, .row .humcol, .row .preset, .row .presetcol, .row .target > span { display: none; }
+      .row.alert .room span { color: rgb(var(--ad-warning)); }
+    }
     .now {
       all: unset; cursor: pointer; font-size: var(--ad-fs-2xl); font-weight: 300; letter-spacing: -0.03em; line-height: 1;
       font-variant-numeric: tabular-nums;
     }
     .now small { font-size: var(--ad-fs-l); margin-left: 2px; opacity: var(--ad-o2); vertical-align: top; }
-    .set { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+    .set { display: flex; align-items: center; gap: 10px; }
     .target { min-width: 64px; text-align: center; font-size: var(--ad-fs-m); font-variant-numeric: tabular-nums; }
     .target span { opacity: var(--ad-o2); }
     .target b { font-weight: 500; }
@@ -128,7 +188,25 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   protected watched() {
     // The follow switch of a Versatile Thermostat is no entity of the room list, but shows on the card
     const follow = this.thermostats.map(c => vthermOf(this.hass!, c)?.follow).filter((id): id is string => !!id)
-    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...follow]
+    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...(this.config!.windows ?? []), ...follow]
+  }
+
+  setConfig(config: ClimateRoomConfig) {
+    super.setConfig(config)
+    this.open = readOpen().includes(config.area)
+  }
+
+  private toggleDetails() {
+    this.open = !this.open
+    try {
+      const rooms = readOpen().filter(a => a !== this.config!.area)
+      localStorage.setItem(OPEN_KEY, JSON.stringify(this.open ? [...rooms, this.config!.area] : rooms))
+    } catch { /* private window: open for now only */ }
+  }
+
+  /** A window contact of the room is open, or a Versatile Thermostat says so */
+  private windowOpen(vt?: Vtherm) {
+    return vt?.window === 'open' || (this.config!.windows ?? []).some(id => this.hass!.states[id]?.state === 'on')
   }
 
   private get entities() {
@@ -188,10 +266,10 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   }
 
   /** The head: a stopped Versatile Thermostat says why, otherwise what the thermostat does */
-  private status(climate: HassEntity, vt?: Vtherm) {
+  private status(climate: HassEntity | undefined, vt?: Vtherm) {
     if (vt?.safety) return { color: 'error', label: t(this.hass, 'vt.safety') }
-    if (vt?.window === 'open') return { color: 'warning', label: t(this.hass, 'window_open') }
-    return this.action(climate)
+    if (this.windowOpen(vt)) return { color: 'warning', label: t(this.hass, 'window_open') }
+    return climate ? this.action(climate) : undefined
   }
 
   private renderPresets(climate: HassEntity, vt: Vtherm) {
@@ -238,7 +316,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
       </button>` : nothing}`
   }
 
-  private renderDial(climate: HassEntity, label?: string, vt?: Vtherm) {
+  private renderDial(climate: HassEntity, label?: string, vt?: Vtherm, humidity?: Reading) {
     const a = climate.attributes
     const id = climate.entity_id
     const current = a.current_temperature as number | undefined
@@ -251,16 +329,31 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     const targetText = target !== undefined ? `${this.number(target, Number.isInteger(target) ? 0 : 1)}°` : '–'
     return html`<div class="dial">
       ${label ? html`<span class="label">${label}</span>` : nothing}
-      <button class="now" aria-label="${entityName(climate)}: ${this.number(current)}°" @click=${() => this.moreInfo(id)}>
-        ${this.number(current)}<small>°</small></button>
-      <div class="set">
-        ${adjustable ? html`<button class="btn" aria-label="−" @click=${() => this.nudge(climate, -1)}><ha-icon icon="mdi:minus"></ha-icon></button>` : nothing}
-        <span class="target ${pending !== undefined ? 'pending' : ''}"><span>${t(this.hass, 'target')}</span> <b>${targetText}</b></span>
-        ${adjustable ? html`<button class="btn" aria-label="+" @click=${() => this.nudge(climate, 1)}><ha-icon icon="mdi:plus"></ha-icon></button>` : nothing}
+      <div class="main">
+        <div class="reads">
+          <button class="now" aria-label="${entityName(climate)}: ${this.number(current)}°" @click=${() => this.moreInfo(id)}>
+            ${this.number(current)}<small>°</small></button>
+          ${humidity ? this.renderHumidity(humidity) : nothing}
+        </div>
+        ${this.renderTarget(climate, adjustable, pending, targetText)}
       </div>
       ${current !== undefined ? this.renderScale(current, min, max, target, color === 'warning' || color === 'info' ? color : undefined) : nothing}
       ${vt?.presets.length && adjustable ? this.renderPresets(climate, vt) : nothing}
     </div>`
+  }
+
+  private renderTarget(climate: HassEntity, adjustable: boolean, pending: number | undefined, text: string) {
+    return html`<div class="set">
+      ${adjustable ? html`<button class="btn" aria-label="−" @click=${() => this.nudge(climate, -1)}><ha-icon icon="mdi:minus"></ha-icon></button>` : nothing}
+      <span class="target ${pending !== undefined ? 'pending' : ''}"><span>${t(this.hass, 'target')}</span> <b>${text}</b></span>
+      ${adjustable ? html`<button class="btn" aria-label="+" @click=${() => this.nudge(climate, 1)}><ha-icon icon="mdi:plus"></ha-icon></button>` : nothing}
+    </div>`
+  }
+
+  /** The room's humidity beside the temperature, a tap opens its sensor */
+  private renderHumidity(humidity: Reading) {
+    return html`<button class="hum" @click=${() => this.moreInfo(humidity.entity.entity_id)}>
+      <ha-icon icon="mdi:water-percent"></ha-icon>${this.number(humidity.value, 0)}<small>%</small></button>`
   }
 
   /** The cold-to-warm scale: a dot for the measured value, a tick for the target, and while heating or cooling the stretch between them in that color. */
@@ -275,13 +368,16 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   }
 
   /** Without a thermostat the room's main temperature takes the middle, read only, on the same scale. */
-  private renderMain(entity: HassEntity) {
+  private renderMain(entity: HassEntity, humidity?: Reading) {
     const { value, unit: own } = this.value(entity)
     const current = Number(entity.state)
     const [min, max] = own === '°F' ? [45, 86] : [7, 30]
     return html`<div class="dial">
-      <button class="now" aria-label="${entityName(entity)}: ${value} ${own}" @click=${() => this.moreInfo(entity.entity_id)}>
-        ${value}<small>${degree(own)}</small></button>
+      <div class="main"><div class="reads">
+        <button class="now" aria-label="${entityName(entity)}: ${value} ${own}" @click=${() => this.moreInfo(entity.entity_id)}>
+          ${value}<small>${degree(own)}</small></button>
+        ${humidity ? this.renderHumidity(humidity) : nothing}
+      </div></div>
       ${/^°[CF]$/.test(own) && Number.isFinite(current) ? this.renderScale(current, min, max) : nothing}
     </div>`
   }
@@ -322,13 +418,21 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     const summary = roomSummary(entities, area, this.hass!.states)
     // The middle: the thermostats, or the room's temperature sensor when there is none
     const main = thermostats.length ? undefined : summary.temperature?.entity
-    const readings = entities.filter(e => domainOf(e.entity_id) !== 'climate' && e !== main &&
+    // The room's humidity sits beside the temperature; a thermostat's own reading isn't a sensor to list again
+    const humidity = summary.humidity
+    const shown = new Set([main, summary.temperature?.entity, humidity?.entity].filter(Boolean))
+    const readings = entities.filter(e => domainOf(e.entity_id) !== 'climate' && !shown.has(e) &&
       !vthermDevices.has(this.hass!.entities[e.entity_id]?.device_id ?? undefined))
-    const single = thermostats.length === 1 ? this.status(thermostats[0]!, vtherms.get(thermostats[0]!.entity_id)) : undefined
-    const path = this.config!.path
+    const first = thermostats[0]
+    const firstVt = first ? vtherms.get(first.entity_id) : undefined
+    // The head says what the room's thermostat does, or what stops it; a window open shows with several thermostats too
+    const head = thermostats.length === 1 ? this.status(first, firstVt) : this.windowOpen() ? this.status(undefined) : undefined
     const plans = this.config!.schedules ?? []
     const vthermRows = thermostats.map(c => { const vt = vtherms.get(c.entity_id); return vt ? this.renderVtherm(c, vt) : nothing })
     const hasVthermRows = [...vtherms.values()].some(vt => vt && (vt.window || vt.regulated !== undefined || vt.slope !== undefined || vt.follow))
+    const hasDetails = readings.length > 0 || hasVthermRows
+    if (this.config!.variant === 'row') return this.renderRow(area?.name, first, main, humidity, head, firstVt)
+    const path = this.config!.path
     return html`<div class="card">
       <div class="head">
         <button class="room" ?disabled=${!path} @click=${() => path && this.navigate(path)}>
@@ -336,13 +440,43 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
           <span>${area?.name ?? this.config!.area}</span>
           ${path ? html`<ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>` : nothing}
         </button>
-        ${single ? html`<span class="mode ${single.color}">${single.label}</span>` : nothing}
+        ${head ? html`<span class="mode ${head.color}">${head.color === 'warning' && this.windowOpen(firstVt)
+          ? html`<ha-icon icon="mdi:window-open-variant"></ha-icon>` : nothing}${head.label}</span>` : html`<span class="mode"></span>`}
+        ${hasDetails ? html`<button class="more" aria-expanded=${this.open} aria-label=${t(this.hass, 'climate.details')} title=${t(this.hass, 'climate.details')}
+          @click=${() => this.toggleDetails()}><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : nothing}
       </div>
-      ${thermostats.map(c => this.renderDial(c, thermostats.length > 1 ? shortName(entityName(c), area?.name) : undefined, vtherms.get(c.entity_id)))}
-      ${main ? this.renderMain(main) : nothing}
-      ${readings.length || plans.length || hasVthermRows ? html`<div class="readings">
-        ${vthermRows}${readings.map(e => this.renderReading(e, area?.name))}${plans.map(id => this.renderSchedule(id, area?.name))}
+      ${thermostats.map((c, i) => this.renderDial(c, thermostats.length > 1 ? shortName(entityName(c), area?.name) : undefined, vtherms.get(c.entity_id), i === 0 ? humidity : undefined))}
+      ${main ? this.renderMain(main, humidity) : nothing}
+      ${plans.length ? html`<div class="readings">${plans.map(id => this.renderSchedule(id, area?.name))}</div>` : nothing}
+      ${hasDetails && this.open ? html`<div class="readings details">
+        ${vthermRows}${readings.map(e => this.renderReading(e, area?.name))}
       </div>` : nothing}
+    </div>`
+  }
+
+  /** One line of the list: room, what it does, the temperature with humidity, the target with −/+ and the preset */
+  private renderRow(name: string | undefined, climate: HassEntity | undefined, main: HassEntity | undefined, humidity: Reading | undefined,
+    head: { color: string; label: string } | undefined, vt: Vtherm | undefined) {
+    const path = this.config!.path
+    const current = climate ? climate.attributes.current_temperature as number | undefined : main ? Number(main.state) : undefined
+    const pending = climate ? this.pending.get(climate.entity_id) : undefined
+    const target = pending ?? (climate?.attributes.temperature as number | undefined)
+    const adjustable = !!climate && target !== undefined && !isUnavailable(climate) && this.canControl(climate.entity_id)
+    const preset = climate ? this.pendingPreset.get(climate.entity_id) ?? vt?.preset : undefined
+    // On a phone only the name is left to say that something is wrong: a window open or the safety mode
+    const alert = this.windowOpen(vt) || !!vt?.safety
+    return html`<div class="row ${alert ? 'alert' : ''}">
+      <button class="room" ?disabled=${!path} @click=${() => path && this.navigate(path)}><span>${name ?? this.config!.area}</span></button>
+      <span class="mode ${head?.color ?? ''}">${head?.color === 'warning' && this.windowOpen(vt) ? html`<ha-icon icon="mdi:window-open-variant"></ha-icon>` : nothing}${head?.label ?? ''}</span>
+      <button class="cur" @click=${() => (climate ?? main) && this.moreInfo((climate ?? main)!.entity_id)}>
+        ${current !== undefined && Number.isFinite(current) ? html`${this.number(current)}<small>°</small>` : '–'}</button>
+      <span class="humcol">${humidity ? this.renderHumidity(humidity) : nothing}</span>
+      ${climate ? this.renderTarget(climate, adjustable, pending, target !== undefined ? `${this.number(target, Number.isInteger(target) ? 0 : 1)}°` : '–') : html`<span></span>`}
+      ${climate && vt?.presets.length && adjustable ? html`<select class="preset" aria-label=${t(this.hass, 'vt.presets')}
+          @change=${(e: Event) => this.setPreset(climate, (e.target as HTMLSelectElement).value)}>
+          ${preset ? nothing : html`<option value="" selected>–</option>`}
+          ${vt.presets.map(p => html`<option value=${p.mode} ?selected=${p.mode === preset}>${this.presetLabel(climate, p.mode)}${p.temp !== undefined ? ` · ${this.number(p.temp, Number.isInteger(p.temp) ? 0 : 1)}°` : ''}</option>`)}
+        </select>` : html`<span class="presetcol"></span>`}
     </div>`
   }
 }
