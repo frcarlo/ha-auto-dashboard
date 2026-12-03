@@ -6,7 +6,7 @@ import { css, html, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { BaseCard, gestures, type BaseConfig } from './base'
 import { t } from '../i18n'
-import { isAwning, isOutlet } from '../model'
+import { isAwning, opensGate, switchAsk } from '../model'
 import { domainOf, entityIcon, entityName, hvacColor, isActive, isUnavailable, shortName, stateColor } from '../presentation'
 import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
@@ -30,6 +30,14 @@ const TOGGLES = ['light', 'switch', 'fan', 'input_boolean']
 const RUNNABLE = ['scene', 'script', 'button', 'input_button']
 /** How long a tile waits for the second tap. */
 const ASK_MS = { run: 4000, off: 6000 }
+/** What a tile is asking about: run a scene, switch a switch on or off, unlock, open a gate */
+type Ask = 'run' | 'on' | 'off' | 'unlock' | 'open'
+/** The question a switch or lock row asks, and the button that answers it */
+const QUESTION = {
+  off: { ask: 'off.ask', act: 'off.do', tone: '' },
+  on: { ask: 'on.ask', act: 'on.do', tone: 'go' },
+  unlock: { ask: 'unlock.ask', act: 'do_unlock', tone: 'warn' },
+} as const
 
 /** Pilot light color for a state color, as the r, g, b variable the materials use. */
 const PILOT: Record<string, string> = {
@@ -51,8 +59,9 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 export class AdTile extends BaseCard<TileConfig> {
   static properties = { ...BaseCard.properties, dragLevel: { state: true }, shown: { state: true }, asking: { state: true } }
-  /** A socket that is on was tapped: the row asks before it switches off */
+  /** A switch, lock or gate was tapped: the tile asks before it acts */
   asking = false
+  private askFor?: Ask
   private askTimer?: number
   /** Brightness while dragging, and until HA reports the new value */
   dragLevel?: number
@@ -184,6 +193,11 @@ export class AdTile extends BaseCard<TileConfig> {
       all: unset; position: relative; z-index: 1; flex: none; cursor: pointer; padding: 7px 14px; border-radius: 999px;
       background: rgb(var(--ad-error)); color: #fff; font-size: var(--ad-fs-s); font-weight: 600;
     }
+    .off-btn.go { background: rgb(var(--ad-primary)); }
+    .off-btn.warn { background: rgb(var(--ad-warning)); color: #1c1917; }
+    /* A garage door or gate waiting for the second tap on "open" */
+    .btn.ask { background: rgb(var(--ad-warning)); color: #1c1917; opacity: 1; }
+    .gate-ask { position: relative; z-index: 1; font-size: var(--ad-fs-s); font-weight: 500; color: rgb(var(--ad-warning)); line-height: 1.2; }
     .off-btn:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
 
     /* A change while on screen is marked once: presence sends a ring out of the pilot, an opening pops it,
@@ -311,18 +325,15 @@ export class AdTile extends BaseCard<TileConfig> {
     if (!entity || isUnavailable(entity)) return this.moreInfo(this.config!.entity)
     const domain = domainOf(entity.entity_id)
     const runnable = RUNNABLE.includes(domain)
-    // A scene, script or button runs on the second tap; a tap while a socket asks takes the question back
+    // A scene, script or button runs on the second tap; a tap while a switch asks takes the question back
     if (this.asking) {
+      const run = this.askFor === 'run'
       this.endAsk()
-      if (runnable && this.controllable) this.toggle(entity)
+      if (run && runnable && this.controllable) this.toggle(entity)
       return
     }
-    if (this.controllable && (runnable || (isOutlet(entity, this.hass) && entity.state === 'on'))) {
-      this.asking = true
-      window.clearTimeout(this.askTimer)
-      this.askTimer = window.setTimeout(() => this.endAsk(), runnable ? ASK_MS.run : ASK_MS.off)
-      return
-    }
+    const ask: Ask | undefined = runnable ? 'run' : TOGGLES.includes(domain) ? switchAsk(entity, this.hass) : undefined
+    if (this.controllable && ask) return this.ask(ask)
     if (this.controllable && TOGGLES.includes(domain)) this.toggle(entity)
     else this.moreInfo(entity.entity_id)
   }
@@ -409,9 +420,37 @@ export class AdTile extends BaseCard<TileConfig> {
 
   private stop = (e: Event) => e.stopPropagation()
 
+  private ask(kind: Ask) {
+    this.asking = true
+    this.askFor = kind
+    window.clearTimeout(this.askTimer)
+    this.askTimer = window.setTimeout(() => this.endAsk(), kind === 'run' ? ASK_MS.run : ASK_MS.off)
+  }
+
   private endAsk() {
     window.clearTimeout(this.askTimer)
     this.asking = false
+    this.askFor = undefined
+  }
+
+  /** The question a row asks now; none once the state moved on (someone else switched it) */
+  private question(entity: HassEntity) {
+    const kind = this.asking ? this.askFor : undefined
+    if (kind === 'unlock') return entity.state === 'locked' ? kind : undefined
+    return (kind === 'on' || kind === 'off') && switchAsk(entity, this.hass) === kind ? kind : undefined
+  }
+
+  private answer(entity: HassEntity, kind: keyof typeof QUESTION) {
+    this.endAsk()
+    if (kind === 'unlock') this.call('lock', 'unlock', entity.entity_id)
+    else this.call(domainOf(entity.entity_id), kind === 'on' ? 'turn_on' : 'turn_off', entity.entity_id)
+  }
+
+  private openCover(entity: HassEntity) {
+    // A garage door or gate opens on the second tap
+    if (opensGate(entity) && this.askFor !== 'open') return this.ask('open')
+    this.endAsk()
+    this.call('cover', 'open_cover', entity.entity_id)
   }
 
   protected render() {
@@ -488,6 +527,7 @@ export class AdTile extends BaseCard<TileConfig> {
     const position = this.position(entity)
     const closed = 100 - position
     const deviceClass = entity.attributes.device_class as string | undefined
+    const opening = this.asking && this.askFor === 'open'
     // While the motor runs the material travels in its direction
     const moving = entity.state === 'opening' ? 'moving up' : entity.state === 'closing' ? 'moving' : ''
     // An awning opens outwards: its fabric rolls out as far as it is open, the buttons extend and retract it
@@ -504,11 +544,13 @@ export class AdTile extends BaseCard<TileConfig> {
       ${material}
       <div class="top"><span class="name">${this.label}</span></div>
       <div class="bottom">
-        <span class="big">${this.shown ?? position}<small>%</small></span>
+        ${opening ? html`<span class="gate-ask">${t(this.hass, 'gate.again')}</span>`
+          : html`<span class="big">${this.shown ?? position}<small>%</small></span>`}
         ${this.controllable ? html`<div class="ctl" @click=${this.stop} @pointerdown=${this.stop}>
-          <button class="btn" aria-label=${up.label} @click=${() => this.call('cover', 'open_cover', entity.entity_id)}><ha-icon icon=${up.icon}></ha-icon></button>
-          <button class="btn" aria-label="Stop" @click=${() => this.call('cover', 'stop_cover', entity.entity_id)}><ha-icon icon="mdi:stop"></ha-icon></button>
-          <button class="btn" aria-label=${down.label} @click=${() => this.call('cover', 'close_cover', entity.entity_id)}><ha-icon icon=${down.icon}></ha-icon></button>
+          <button class="btn ${opening ? 'ask' : ''}" aria-label=${opening ? t(this.hass, 'gate.again') : up.label}
+            @click=${() => this.openCover(entity)}><ha-icon icon=${up.icon}></ha-icon></button>
+          <button class="btn" aria-label="Stop" @click=${() => { this.endAsk(); this.call('cover', 'stop_cover', entity.entity_id) }}><ha-icon icon="mdi:stop"></ha-icon></button>
+          <button class="btn" aria-label=${down.label} @click=${() => { this.endAsk(); this.call('cover', 'close_cover', entity.entity_id) }}><ha-icon icon=${down.icon}></ha-icon></button>
         </div>` : nothing}
       </div>
     `, { label: `${this.label}: ${position} % ${t(this.hass, 'open').toLowerCase()}` })
@@ -574,26 +616,27 @@ export class AdTile extends BaseCard<TileConfig> {
     const cue = domain === 'binary_sensor' && active && fresh ? (RING.includes(deviceClass) ? 'ring' : POP.includes(deviceClass) ? 'pop' : '') : ''
     const pending = (lock && ['locking', 'unlocking', 'opening'].includes(entity.state)) || this.progress === 'busy' ? 'pending' : ''
     const latch = lock && fresh && !pending ? (active ? 'latch' : 'unlatch') : ''
-    // A socket only goes off after a second, deliberate tap on "Switch off"; a scene, script or button runs
-    // on a second tap anywhere on the tile
-    const asking = this.asking && entity.state === 'on' && !runnable
-    const armed = this.asking && runnable
+    // A switch only switches after a second, deliberate tap on the button the question brings, a lock only
+    // unlocks so; a scene, script or button runs on a second tap anywhere on the tile
+    const question = this.question(entity)
+    const asking = !!question
+    const armed = this.asking && this.askFor === 'run' && runnable
     const progress = this.progress
     const runSub = armed ? t(this.hass, 'run.again') : progress ? t(this.hass, progress === 'busy' ? 'wait.running' : 'wait.failed') : ''
     return this.wrap(`row ${runnable ? 'run' : ''} ${lit ? 'on' : ''} ${asking ? 'asking' : ''} ${armed ? 'armed' : ''} ${off}`, html`
       ${keyed(entity.state, html`<ha-icon class=${latch} icon=${this.hass!.entities[entity.entity_id]?.icon ?? entityIcon(entity, active)}></ha-icon>`)}
       <div class="row-text">
         <span class="label">${this.label}</span>
-        ${runnable ? (runSub ? html`<span class="sub">${runSub}</span>` : nothing) : html`<span class="sub">${asking ? t(this.hass, 'off.ask')
+        ${runnable ? (runSub ? html`<span class="sub">${runSub}</span>` : nothing) : html`<span class="sub">${question ? t(this.hass, QUESTION[question].ask)
           : this.progress ? t(this.hass, this.progress === 'busy' ? 'wait.switching' : 'wait.failed')
           : [this.hass!.formatEntityState?.(entity) ?? entity.state, this.reading(this.config!.energy)].filter(Boolean).join(' · ')}</span>`}
       </div>
       ${!asking && this.reading(this.config!.power) ? html`<span class="watts" @click=${(e: Event) => { e.stopPropagation(); this.moreInfo(this.config!.power!) }}
         @pointerdown=${this.stop}>${this.reading(this.config!.power)}</span>` : nothing}
-      ${asking ? html`<button class="off-btn" @pointerdown=${this.stop}
-        @click=${(e: Event) => { e.stopPropagation(); this.endAsk(); this.call('switch', 'turn_off', entity.entity_id) }}>${t(this.hass, 'off.do')}</button>` : nothing}
-      ${lock && this.controllable ? html`<button class="btn" aria-label=${t(this.hass, active ? 'do_unlock' : 'do_lock')} title=${t(this.hass, active ? 'do_unlock' : 'do_lock')}
-        @pointerdown=${this.stop} @click=${(e: Event) => { e.stopPropagation(); this.toggle(entity) }}>
+      ${question ? html`<button class="off-btn ${QUESTION[question].tone}" @pointerdown=${this.stop}
+        @click=${(e: Event) => { e.stopPropagation(); this.answer(entity, question) }}>${t(this.hass, QUESTION[question].act)}</button>` : nothing}
+      ${lock && this.controllable && !asking ? html`<button class="btn" aria-label=${t(this.hass, active ? 'do_unlock' : 'do_lock')} title=${t(this.hass, active ? 'do_unlock' : 'do_lock')}
+        @pointerdown=${this.stop} @click=${(e: Event) => { e.stopPropagation(); entity.state === 'locked' ? this.ask('unlock') : this.toggle(entity) }}>
         <ha-icon icon=${active ? 'mdi:lock-open-variant-outline' : 'mdi:lock'}></ha-icon></button>` : nothing}
       ${runnable ? nothing : keyed(entity.state, html`<span class="pilot ${lit ? 'on' : ''} ${cue} ${pending}" style="--pilot: ${PILOT[color] ?? 'var(--ad-primary)'}"></span>`)}
     `, { style: `--pilot: ${PILOT[color] ?? 'var(--ad-primary)'}` })

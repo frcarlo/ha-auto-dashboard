@@ -4,7 +4,7 @@ import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t, type Key } from '../i18n'
 import { canBulk } from '../access'
-import { areaEntities, entityIndex, hideOf, isOutlet, quickGroups, roomSummary, type QuickKey, type Reading } from '../model'
+import { areaEntities, entityIndex, hideOf, isOutlet, opensGate, quickGroups, roomSummary, type QuickKey, type Reading } from '../model'
 import { domainOf, hvacColor, isActive, isUnavailable, openHa } from '../presentation'
 import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
@@ -93,6 +93,7 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
     .tile .pilot.busy { animation: ad-wait 0.8s ease-in-out infinite alternate; }
     @media (prefers-reduced-motion: reduce) { .tile .pilot.busy { animation: none; } }
     .tile .btn { width: 30px; height: 30px; }
+    .tile .btn.ask { background: rgb(var(--ad-warning)); color: #1c1917; }
     .thermo { padding-bottom: 14px; }
     .thermo .now { font-size: var(--ad-fs-xl); font-weight: 200; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; cursor: pointer; }
     .thermo .set { display: flex; align-items: center; gap: 4px; }
@@ -220,14 +221,26 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
       const [up, down] = awning
         ? [{ icon: 'mdi:arrow-expand-horizontal', label: t(this.hass, 'extend') }, { icon: 'mdi:arrow-collapse-horizontal', label: t(this.hass, 'retract') }]
         : [{ icon: 'mdi:arrow-up', label: t(this.hass, 'all_open') }, { icon: 'mdi:arrow-down', label: t(this.hass, 'all_close') }]
+      // Garage doors and gates open on a second tap, like on their tiles
+      const gateArmed = this.armed === key
+      const openAll = () => {
+        if (entities.some(opensGate) && this.armed !== key) {
+          this.armed = key
+          window.clearTimeout(this.armTimer)
+          this.armTimer = window.setTimeout(() => (this.armed = undefined), 4000)
+          return
+        }
+        this.armed = undefined
+        this.call('cover', 'open_cover', ids)
+      }
       return html`<div class="tile static">
         ${awning
           ? html`<div class="awning" style="--out:${open}%" data-out=${open}></div>`
           : html`<div class="slats" style="--closed:${100 - open}%" data-closed=${100 - open}></div>`}
-        ${text}
+        ${gateArmed ? html`<div class="text"><span class="label">${label}</span><span class="sub ask">${t(this.hass, 'gate.again')}</span></div>` : text}
         ${allowed ? html`
-          <button class="btn" aria-label=${up.label} @click=${() => this.call('cover', 'open_cover', ids)}><ha-icon icon=${up.icon}></ha-icon></button>
-          <button class="btn" aria-label=${down.label} @click=${() => this.call('cover', 'close_cover', ids)}><ha-icon icon=${down.icon}></ha-icon></button>` : nothing}
+          <button class="btn ${gateArmed ? 'ask' : ''}" aria-label=${gateArmed ? t(this.hass, 'gate.again') : up.label} @click=${openAll}><ha-icon icon=${up.icon}></ha-icon></button>
+          <button class="btn" aria-label=${down.label} @click=${() => { this.armed = undefined; this.call('cover', 'close_cover', ids) }}><ha-icon icon=${down.icon}></ha-icon></button>` : nothing}
       </div>`
     }
     // Lights fill the tile by the share that is on; sockets show a pilot light

@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { canBulk } from '../access'
 import { isActive, isUnavailable } from '../presentation'
 import { tokens } from '../styles/tokens'
-import { isOutlet, type GroupControl } from '../model'
+import { isOutlet, opensGate, type GroupControl } from '../model'
 import type { HassEntity } from '../types'
 
 interface GroupHeadingConfig extends BaseConfig {
@@ -101,6 +101,18 @@ export class AdGroupHeading extends BaseCard<GroupHeadingConfig> {
     this.call('homeassistant', 'turn_off', on.map(e => e.entity_id))
   }
 
+  /** Garage doors and gates open on a second tap, like on their tiles */
+  private openAll(entities: HassEntity[]) {
+    if (entities.some(opensGate) && !this.armed) {
+      this.armed = true
+      window.clearTimeout(this.armTimer)
+      this.armTimer = window.setTimeout(() => (this.armed = false), 4000)
+      return
+    }
+    this.armed = false
+    this.call('cover', 'open_cover', entities.map(e => e.entity_id))
+  }
+
   private renderControl(entities: HassEntity[]) {
     const ids = entities.map(e => e.entity_id)
     if (!this.config!.control || !canBulk(this.config!.access, ids) || ids.some(id => !this.canControl(id))) return nothing
@@ -114,7 +126,7 @@ export class AdGroupHeading extends BaseCard<GroupHeadingConfig> {
       }
       case 'cover':
         return html`<div class="ctl">
-          ${this.act(t(this.hass, 'act_up'), () => this.call('cover', 'open_cover', ids))}
+          ${this.act(t(this.hass, this.armed ? 'gate.again' : 'act_up'), () => this.openAll(entities), this.armed)}
           ${this.act(t(this.hass, 'act_down'), () => this.call('cover', 'close_cover', ids))}
         </div>`
       case 'awning':

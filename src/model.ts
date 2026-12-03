@@ -4,6 +4,8 @@ import { OPENING_CLASSES, deviceClassOf, domainOf, entityName, isActive } from '
 import { speakerTwins, withTwin } from './twins'
 
 export const HIDE_LABEL = 'ad_hide'
+/** Switches with this label switch on a single tap, without asking */
+export const DIRECT_LABEL = 'ad_no_confirm'
 
 /** What the dashboard leaves out besides hidden and diagnostic entities. */
 export interface Hide {
@@ -512,6 +514,23 @@ export function isOutlet(e: HassEntity, hass?: HomeAssistant) {
   if (PLUG_SETTING.test(words)) return false
   return /steckdose|zwischenstecker|socket|outlet|plug/i.test(words)
 }
+
+/**
+ * What a tap on a switch asks before it switches. A socket asks before it goes off. Any other switch asks
+ * both ways, as nobody sees from here what it drives (a pump, the guest Wi-Fi, a computer); a siren before
+ * it sounds. The label ad_no_confirm switches on a single tap.
+ */
+export function switchAsk(e: HassEntity, hass?: HomeAssistant): 'on' | 'off' | undefined {
+  const domain = domainOf(e.entity_id)
+  if (domain !== 'switch' && domain !== 'siren') return undefined
+  if (hass?.entities[e.entity_id]?.labels?.includes(DIRECT_LABEL)) return undefined
+  if (domain === 'siren') return e.state === 'off' ? 'on' : undefined
+  if (e.state === 'on') return 'off'
+  return e.state === 'off' && !isOutlet(e, hass) ? 'on' : undefined
+}
+
+/** A garage door or gate: opening one lets people in, so it asks first. Closing goes right away. */
+export const opensGate = (e: HassEntity) => domainOf(e.entity_id) === 'cover' && coverKind(e) === 'gate'
 
 /** Switches on a plug that set it up rather than switch the power */
 const PLUG_SETTING = /kindersicherung|child[_ ]?lock|overheat|overtemp|[ _]internet|cloud|[ _]led\b|indicator|restart|reboot/i

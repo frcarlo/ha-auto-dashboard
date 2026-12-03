@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HassEntity, HomeAssistant } from '../src/types'
-import { areaEntities, arrangeRoom, averageClimate, housePower, meterSensors, orderedFloors, powerSources, batteryEntities, bulkControl, coverKind, powerW, roomPower, favoriteEntities, isRoomFavorite, replaceFavorites, floorsWithAreas, groupEntities, homeStatus, isOutlet, isScreenLight, groupOf, quickGroups, roomSummary, sceneEntities, unavailableDevices, entityAreaId, timerLeft } from '../src/model'
+import { areaEntities, arrangeRoom, averageClimate, housePower, meterSensors, orderedFloors, powerSources, batteryEntities, bulkControl, coverKind, powerW, roomPower, favoriteEntities, isRoomFavorite, replaceFavorites, floorsWithAreas, groupEntities, homeStatus, isOutlet, opensGate, switchAsk, isScreenLight, groupOf, quickGroups, roomSummary, sceneEntities, unavailableDevices, entityAreaId, timerLeft } from '../src/model'
 import { entityIcon, shortName, stateColor } from '../src/presentation'
 import { PALETTE_VARS, haGlassVars, haThemeVars, paletteVars, parseHex } from '../src/styles/palette'
 
@@ -154,6 +154,32 @@ describe('isOutlet', () => {
     expect(isOutlet(st('switch.waschmaschine_child_lock', 'on', { friendly_name: 'Steckdose Waschmaschine Kindersicherung' }))).toBe(false)
     expect(isOutlet(st('switch.shellyplug_s_internet', 'on', { friendly_name: 'shellyplug-s Internet' }))).toBe(false)
     expect(isOutlet(st('switch.smart_switch_config_overtemp_enable', 'on', { friendly_name: 'Smart Plug Overheat alert' }))).toBe(false)
+  })
+})
+
+describe('switchAsk', () => {
+  it('asks sockets before off, other switches both ways, sirens before they sound', () => {
+    expect(switchAsk(st('switch.kuehlschrank', 'on', { device_class: 'outlet' }))).toBe('off')
+    expect(switchAsk(st('switch.kuehlschrank', 'off', { device_class: 'outlet' }))).toBeUndefined()
+    expect(switchAsk(st('switch.pumpe', 'off', {}))).toBe('on')
+    expect(switchAsk(st('switch.pumpe', 'on', {}))).toBe('off')
+    expect(switchAsk(st('switch.pumpe', 'unavailable', {}))).toBeUndefined()
+    expect(switchAsk(st('siren.flur', 'off', {}))).toBe('on')
+    expect(switchAsk(st('siren.flur', 'on', {}))).toBeUndefined()
+    expect(switchAsk(st('light.decke', 'on', {}))).toBeUndefined()
+    expect(switchAsk(st('input_boolean.gaeste', 'on', {}))).toBeUndefined()
+  })
+
+  it('switches on a single tap with the label ad_no_confirm', () => {
+    const hass = { entities: { 'switch.baum': { entity_id: 'switch.baum', labels: ['ad_no_confirm'] } } } as unknown as HomeAssistant
+    expect(switchAsk(st('switch.baum', 'off', {}), hass)).toBeUndefined()
+    expect(switchAsk(st('switch.baum', 'on', {}), hass)).toBeUndefined()
+  })
+
+  it('opens garage doors and gates on a second tap, not blinds', () => {
+    expect(opensGate(st('cover.garage', 'closed', { device_class: 'garage' }))).toBe(true)
+    expect(opensGate(st('cover.tor', 'closed', { device_class: 'gate' }))).toBe(true)
+    expect(opensGate(st('cover.rollo', 'closed', { device_class: 'shutter' }))).toBe(false)
   })
 })
 

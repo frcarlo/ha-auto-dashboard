@@ -7,6 +7,7 @@ import { BaseCard, type BaseConfig } from './base'
 import { tokens } from '../styles/tokens'
 import { t, type Key } from '../i18n'
 import { domainOf, entityIcon, isActive, isUnavailable, stateColor } from '../presentation'
+import { switchAsk } from '../model'
 import { kindsFor, search, type SearchHit, type SearchKind, type SearchPage, type SearchSettings } from '../search'
 
 export interface SpotlightConfig extends BaseConfig {
@@ -29,13 +30,16 @@ function typing(e: KeyboardEvent) {
 }
 
 export class AdSpotlight extends BaseCard<SpotlightConfig> {
-  static properties = { ...BaseCard.properties, open: { state: true }, query: { state: true }, kind: { state: true }, active: { state: true } }
+  static properties = { ...BaseCard.properties, open: { state: true }, query: { state: true }, kind: { state: true }, active: { state: true }, asking: { state: true } }
 
   open = false
   query = ''
   kind?: SearchKind
   /** The highlighted hit, for the arrow keys */
   active = 0
+  /** A switch or siren tapped once: its button waits for the second tap */
+  asking?: string
+  private askTimer?: number
   private hits: SearchHit[] = []
   /** The order a list came up in, kept while query and kind stay, so a light switched on doesn't jump to the top under the finger */
   private listed?: { key: string; order: Map<string, number> }
@@ -117,6 +121,18 @@ export class AdSpotlight extends BaseCard<SpotlightConfig> {
     }
   }
 
+  /** Switches and sirens switch on the second tap, as on their tiles; the label ad_no_confirm on the first */
+  private flip(entity: NonNullable<SearchHit['entity']>) {
+    window.clearTimeout(this.askTimer)
+    if (switchAsk(entity, this.hass) && this.asking !== entity.entity_id) {
+      this.asking = entity.entity_id
+      this.askTimer = window.setTimeout(() => (this.asking = undefined), 4000)
+      return
+    }
+    this.asking = undefined
+    this.toggle(entity)
+  }
+
   private choose(kind?: SearchKind) {
     this.kind = this.kind === kind ? undefined : kind
     this.active = 0
@@ -136,9 +152,11 @@ export class AdSpotlight extends BaseCard<SpotlightConfig> {
     if ((SWITCHABLE.includes(domain) || RUNNABLE.includes(domain)) && this.canControl(entity.entity_id) && !off) {
       const run = RUNNABLE.includes(domain)
       const on = !run && isActive(entity)
-      return html`<button class="switch ${on ? 'on' : ''} ${this.waiting(entity.entity_id) ? 'busy' : ''}"
-        role=${run ? nothing : 'switch'} aria-checked=${run ? nothing : String(on)} aria-label=${hit.title}
-        @click=${(e: Event) => { e.stopPropagation(); this.toggle(entity) }}>
+      const ask = this.asking === entity.entity_id && !!switchAsk(entity, this.hass)
+      const again = ask ? t(this.hass, on ? 'off.again' : 'on.again') : undefined
+      return html`${again ? html`<span class="again">${again}</span>` : nothing}<button class="switch ${on ? 'on' : ''} ${ask ? 'ask' : ''} ${this.waiting(entity.entity_id) ? 'busy' : ''}"
+        role=${run ? nothing : 'switch'} aria-checked=${run ? nothing : String(on)} aria-label=${again ?? hit.title}
+        @click=${(e: Event) => { e.stopPropagation(); this.flip(entity) }}>
         <ha-icon icon=${run ? 'mdi:play' : 'mdi:power'}></ha-icon>
       </button>`
     }
@@ -245,6 +263,8 @@ export class AdSpotlight extends BaseCard<SpotlightConfig> {
     }
     .switch ha-icon { --mdc-icon-size: 20px; }
     .switch.on { background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); }
+    .switch.ask { background: rgb(var(--ad-warning)); color: #1c1917; }
+    .again { flex: none; font-size: var(--ad-fs-s); font-weight: 500; color: rgb(var(--ad-warning)); white-space: nowrap; }
     .switch.busy { animation: ad-wait 1.2s ease-in-out infinite alternate; }
     @media (prefers-reduced-motion: reduce) { .switch.busy { animation: none; opacity: 0.6; } }
     .none { margin: 6px 4px 10px; font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
