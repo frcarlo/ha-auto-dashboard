@@ -8,9 +8,9 @@ import { t } from '../i18n'
 import { entityName } from '../presentation'
 import { tokens } from '../styles/tokens'
 import {
-  CALENDAR_COLORS, CAL_CREATE, CAL_DELETE, CAL_UPDATE, addDays, dayKey, draftOf, draftPayload, eventsOn, layoutDay, moveStart, newDraft,
+  CALENDAR_COLORS, CAL_CREATE, CAL_DELETE, CAL_UPDATE, aboutWhom, addDays, dayKey, draftOf, firstNames, draftPayload, eventsOn, layoutDay, mergeLessons, moveStart, newDraft,
   sameDay, startOfDay, step, toEvent, viewDays,
-  type ApiEvent, type CalEvent, type CalendarView, type EventDraft,
+  type ApiEvent, type CalEvent, type CalendarView, type EventDraft, type PersonCalendars,
 } from '../calendar'
 
 interface CalendarConfig extends BaseConfig {
@@ -19,6 +19,8 @@ interface CalendarConfig extends BaseConfig {
   view?: CalendarView
   /** false: only look, no adding, changing or deleting */
   edit?: boolean
+  /** People with their calendars: the people view shows a day with a column for each */
+  people?: PersonCalendars[]
 }
 
 type Scope = 'one' | 'following'
@@ -27,6 +29,8 @@ type Scope = 'one' | 'following'
 const HOUR = 48
 const HOUR_MIN = 28
 const HOUR_MAX = 64
+/** A person's column is at least this wide; more people than fit scroll sideways */
+const PERSON_MIN = 120
 /** The hours week and day always show; earlier or later events widen them */
 const DAY_FROM = 7
 const DAY_TO = 21
@@ -51,6 +55,8 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   view: CalendarView = 'month'
   anchor = new Date()
   events: CalEvent[] = []
+  /** Everything loaded, also the people's calendars that are not on the page (a child's timetable) */
+  private everyone: CalEvent[] = []
   selected?: CalEvent
   narrow = false
   /** Height left on screen below the bar, 0 until measured */
@@ -133,6 +139,20 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
     .now { position: absolute; left: 0; right: 0; height: 2px; background: rgb(var(--ad-error)); pointer-events: none; }
     .now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--ad-error)); }
 
+    /* People: a column each, with their picture, first name and where they are */
+    .head.person { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 8px; min-width: 0; }
+    .avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; flex: none;
+      background: rgba(var(--c), 0.25); color: rgb(var(--c)); font-weight: 600; font-size: var(--ad-fs-m); }
+    .avatar.all { background: rgba(var(--ad-on-surface), 0.08); color: inherit; }
+    .avatar ha-icon { --mdc-icon-size: 20px; opacity: var(--ad-o2); }
+    img.avatar { box-shadow: 0 0 0 2px var(--ad-surface); }
+    .who { font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .where { font-size: var(--ad-fs-xs); opacity: var(--ad-o2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .where.home { color: rgb(var(--ad-success)); opacity: 1; }
+    .band { padding: 4px 2px; display: flex; flex-wrap: wrap; gap: 2px 6px; border-bottom: 1px solid rgba(var(--ad-on-surface), 0.08); }
+    .band .ev { flex: 0 1 auto; }
+    .pscroll { overflow-x: auto; overscroll-behavior-x: contain; }
+
     /* Phone week: the days as a list */
     .agenda { display: flex; flex-direction: column; gap: 12px; }
     .aday { display: flex; flex-direction: column; gap: 4px; }
@@ -211,7 +231,7 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   setConfig(config: CalendarConfig) {
     super.setConfig(config)
     const saved = store.get('ad-calendar-view') as CalendarView | null
-    this.view = saved && ['month', 'week', 'day'].includes(saved) ? saved : config.view ?? 'month'
+    this.view = saved && ['month', 'week', 'day', ...(config.people?.length ? ['people'] : [])].includes(saved) ? saved : config.view ?? 'month'
   }
 
   connectedCallback() {
@@ -242,10 +262,10 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   /** The hours week and day show: the working day, widened to the events and to now. */
-  private hourRange(days: Date[]): [number, number] {
+  private hourRange(days: Date[], events = this.events): [number, number] {
     let from = DAY_FROM
     let to = DAY_TO
-    for (const d of days) for (const p of layoutDay(this.events, d)) {
+    for (const d of days) for (const p of layoutDay(events, d)) {
       from = Math.min(from, Math.floor(p.top / 60))
       to = Math.max(to, Math.ceil((p.top + p.height) / 60))
     }
@@ -254,8 +274,13 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
     return [Math.max(0, from), Math.min(24, to)]
   }
 
+  /** The page's calendars and the people's */
+  private get sources() {
+    return [...new Set([...this.config!.entities, ...(this.config!.people ?? []).flatMap(p => p.calendars)])]
+  }
+
   protected watched() {
-    return this.config!.entities
+    return [...this.sources, ...(this.config!.people ?? []).map(p => p.person)]
   }
 
   /** What HA lets this calendar do, if the dashboard allows changes at all */
@@ -265,7 +290,7 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   private get creatable() {
-    return this.config!.entities.filter(id => this.can(id, CAL_CREATE))
+    return this.sources.filter(id => this.can(id, CAL_CREATE))
   }
 
   private get locale() {
@@ -296,7 +321,7 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
     this.loaded.set(key, Date.now())
     const api = this.hass?.callApi
     if (!api) return
-    const lists = await Promise.all(this.config!.entities.map(id =>
+    const lists = await Promise.all(this.sources.map(id =>
       api<ApiEvent[]>('GET', `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`)
         .then(list => list.map((e, i) => toEvent(id, e, i)).filter((e): e is CalEvent => !!e))
         .catch(() => [] as CalEvent[])))
@@ -305,7 +330,10 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   private collect(key: string) {
-    this.events = this.all.get(key) ?? []
+    this.everyone = this.all.get(key) ?? []
+    // Month, week and day show the page's calendars only
+    const page = new Set(this.config!.entities)
+    this.events = this.everyone.filter(e => page.has(e.calendar))
   }
 
   protected updated(changed: PropertyValues<this>) {
@@ -335,14 +363,17 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   /** The form for a new event: the calendar used last, an hour from the start */
-  private startNew(start: Date, allDay = false) {
+  private startNew(start: Date, allDay = false, prefer?: string[]) {
     const creatable = this.creatable
     if (!creatable.length) return
+    // In a person's column one of their calendars, else the one used last
+    const own = prefer?.filter(id => creatable.includes(id)) ?? []
+    const choice = own.length ? own : creatable
     const last = store.get('ad-calendar-last')
     this.selected = undefined
     this.editing = undefined
     this.error = undefined
-    this.draft = newDraft(last && creatable.includes(last) ? last : creatable[0]!, start, allDay)
+    this.draft = newDraft(last && choice.includes(last) ? last : choice[0]!, start, allDay)
   }
 
   /** New from the bar: the next full hour when today is shown, else nine on the day shown */
@@ -424,10 +455,10 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   /** A tap on a free spot of a day: a new event at that half hour */
-  private tapHours(ev: MouseEvent, day: Date, from: number, px: number) {
+  private tapHours(ev: MouseEvent, day: Date, from: number, px: number, prefer?: string[]) {
     if (ev.target !== ev.currentTarget) return
     const minutes = Math.floor((ev.offsetY / px + from) * 2) * 30
-    this.startNew(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes))
+    this.startNew(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes), false, prefer)
   }
 
   private time(d: Date) {
@@ -437,16 +468,16 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   private heading() {
     const days = this.days
     if (this.view === 'month') return this.anchor.toLocaleDateString(this.locale, { month: 'long', year: 'numeric' })
-    if (this.view === 'day') return this.anchor.toLocaleDateString(this.locale, { weekday: 'long', day: 'numeric', month: 'long' })
+    if (this.view === 'day' || this.view === 'people') return this.anchor.toLocaleDateString(this.locale, { weekday: 'long', day: 'numeric', month: 'long' })
     const first = days[0]!
     const last = days[6]!
     const sameMonth = first.getMonth() === last.getMonth()
     return `${first.toLocaleDateString(this.locale, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' })} – ${last.toLocaleDateString(this.locale, { day: 'numeric', month: 'long', year: 'numeric' })}`
   }
 
-  private evButton(e: CalEvent, day: Date, withTime = true) {
+  private evButton(e: CalEvent, day: Date, withTime = true, color = this.color(e.calendar)) {
     const starts = !e.allDay && sameDay(e.start, day)
-    return html`<button class="ev ${e.allDay ? 'all' : ''}" style="--c:${this.color(e.calendar)}" title=${e.title}
+    return html`<button class="ev ${e.allDay ? 'all' : ''}" style="--c:${color}" title=${e.title}
       @click=${(ev: Event) => { ev.stopPropagation(); this.show(e) }}>
       ${withTime && starts ? html`<span class="h">${this.time(e.start)}</span>` : nothing}<span class="t">${e.title}</span>
     </button>`
@@ -505,6 +536,78 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
           </div>`)}
         </div>
       </div>`
+  }
+
+  /**
+   * One day with a column per person: their calendars, a child's school day as one block. What belongs to nobody
+   * (the family calendar, holidays, bins) runs across all columns when it lasts the day, and gets a column of its
+   * own when it has a time.
+   */
+  private renderPeople() {
+    const hass = this.hass!
+    const today = new Date()
+    const day = startOfDay(this.anchor)
+    const people = this.config!.people ?? []
+    const assigned = new Set(people.flatMap(p => p.calendars))
+    // An event of a shared calendar that names one person ("Zahnarzt Leni") goes into their column
+    const names = people.map(p => ({ person: p.person, names: firstNames(hass, p.person) }))
+    const sharedAll = this.events.filter(e => !assigned.has(e.calendar))
+    const whose = new Map(sharedAll.map(e => [e, aboutWhom(e.title, names)]))
+    const shared = sharedAll.filter(e => !whose.get(e))
+    const school = t(hass, 'cal.school')
+    type Column = { key: string; name: string; person?: string; color?: string; events: CalEvent[]; prefer?: string[] }
+    const columns: Column[] = people.map((p, i) => {
+      const entity = hass.states[p.person]
+      const name = String(entity?.attributes.friendly_name ?? p.person).split(' ')[0]!
+      const own = this.everyone.filter(e => p.calendars.includes(e.calendar) || whose.get(e) === p.person)
+      const events = mergeLessons(own, p.school ?? [], school, d => this.time(d))
+      return { key: p.person, name, person: p.person, color: CALENDAR_COLORS[i % CALENDAR_COLORS.length], events, prefer: p.calendars }
+    })
+    const sharedTimed = shared.filter(e => !e.allDay)
+    if (layoutDay(sharedTimed, day).length) columns.push({ key: 'shared', name: t(hass, 'cal.shared'), events: sharedTimed })
+    const band = eventsOn(shared, day).filter(e => e.allDay)
+    const [from, to] = this.hourRange([day], columns.flatMap(c => c.events))
+    const hours = to - from
+    const px = this.fit ? Math.min(HOUR_MAX, Math.max(HOUR_MIN, Math.floor((this.fit - (band.length ? 28 : 0)) / hours))) : HOUR
+    const y = (minutes: number) => (minutes / 60 - from) * px
+    const nowMin = today.getHours() * 60 + today.getMinutes()
+    const isToday = sameDay(day, today)
+    const width = `min-width: calc(56px + ${columns.length} * ${PERSON_MIN}px)`
+    const head = (c: Column) => {
+      const entity = c.person ? hass.states[c.person] : undefined
+      const picture = entity?.attributes.entity_picture as string | undefined
+      const home = entity?.state === 'home'
+      return html`<div class="head person">
+        ${picture ? html`<img class="avatar" src=${picture} alt="">`
+          : html`<span class="avatar ${c.person ? '' : 'all'}" style="--c:${c.color ?? 'var(--ad-primary)'}">${c.person ? c.name.charAt(0) : html`<ha-icon icon="mdi:account-group-outline"></ha-icon>`}</span>`}
+        <span class="who">${c.name}</span>
+        ${entity ? html`<span class="where ${home ? 'home' : ''}">${hass.formatEntityState?.(entity)
+          ?? (home ? t(hass, 'home') : entity.state === 'not_home' ? t(hass, 'away') : entity.state)}</span>` : nothing}
+      </div>`
+    }
+    return html`<div class="pscroll">
+      <div class="grid" style="--days:${columns.length};${width}">
+        <span></span>
+        ${columns.map(head)}
+        ${band.length ? html`<span class="alld-label">${t(hass, 'cal.all_day')}</span>
+          <div class="band" style="grid-column: span ${columns.length}">${band.map(e => this.evButton(e, day))}</div>` : nothing}
+        <span class="alld-label">${band.length ? '' : t(hass, 'cal.all_day')}</span>
+        ${columns.map(c => html`<div class="alld" @click=${(ev: Event) => ev.target === ev.currentTarget && this.startNew(day, true, c.prefer)}>
+          ${eventsOn(c.events, day).filter(e => e.allDay).map(e => this.evButton(e, day, true, c.color))}</div>`)}
+      </div>
+      <div class="fit">
+        <div class="grid hours" style="--days:${columns.length};--hours:${hours};--hour:${px}px;${width}">
+          <div class="gutter" style="position:relative">${Array.from({ length: hours - 1 }, (_, i) => html`<span style="top:${(i + 1) * px}px">${String(from + i + 1).padStart(2, '0')}:00</span>`)}</div>
+          ${columns.map(c => html`<div class="col" @click=${(ev: MouseEvent) => this.tapHours(ev, day, from, px, c.prefer)}>
+            ${layoutDay(c.events, day).map(p => html`<button class="slot" style="--c:${c.color ?? this.color(p.event.calendar)};top:${y(p.top)}px;height:${Math.max(p.height / 60 * px - 2, 16)}px;left:calc(${(p.column / p.columns) * 100}% + 2px);width:calc(${100 / p.columns}% - 4px)"
+              @click=${() => this.show(p.event)}>
+              <b>${p.event.title}</b>${p.height / 60 * px >= 34 ? html`<span>${this.time(p.event.start)} – ${this.time(p.event.end)}</span>` : nothing}
+            </button>`)}
+            ${isToday ? html`<span class="now" style="top:${y(nowMin)}px"></span>` : nothing}
+          </div>`)}
+        </div>
+      </div>
+    </div>`
   }
 
   private renderAgenda() {
@@ -606,8 +709,10 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   }
 
   protected render() {
-    const views: [CalendarView, string][] = [['month', t(this.hass, 'cal.month')], ['week', t(this.hass, 'cal.week')], ['day', t(this.hass, 'cal.day')]]
-    const body = this.view === 'month' ? this.renderMonth() : this.view === 'week' && this.narrow ? this.renderAgenda() : this.renderHours()
+    const views: [CalendarView, string][] = [['month', t(this.hass, 'cal.month')], ['week', t(this.hass, 'cal.week')], ['day', t(this.hass, 'cal.day')],
+      ...(this.config!.people?.length ? [['people', t(this.hass, 'cal.people')] as [CalendarView, string]] : [])]
+    const body = this.view === 'month' ? this.renderMonth() : this.view === 'people' ? this.renderPeople()
+      : this.view === 'week' && this.narrow ? this.renderAgenda() : this.renderHours()
     return html`<div class="card">
       <div class="bar">
         <div class="nav">

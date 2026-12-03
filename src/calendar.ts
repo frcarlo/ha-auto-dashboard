@@ -1,7 +1,10 @@
 // Calendar arithmetic without a card: the days a month or week shows, events from HA's calendar API
 // in local time, which events fall on a day, and how overlapping events share a day's column.
 
-export type CalendarView = 'month' | 'week' | 'day'
+import type { HomeAssistant } from './types'
+
+/** people: one day with a column per person instead of per day */
+export type CalendarView = 'month' | 'week' | 'day' | 'people'
 
 /** An event as HA's REST API returns it: all-day events have dates, timed ones date-times */
 export interface ApiEvent {
@@ -77,7 +80,7 @@ export function weekStart(d: Date, firstDay = 1) {
 
 /** The days a view shows: six whole weeks for a month, seven days for a week, one for a day. */
 export function viewDays(view: CalendarView, anchor: Date, firstDay = 1): Date[] {
-  if (view === 'day') return [startOfDay(anchor)]
+  if (view === 'day' || view === 'people') return [startOfDay(anchor)]
   if (view === 'week') return Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor, firstDay), i))
   const first = weekStart(new Date(anchor.getFullYear(), anchor.getMonth(), 1), firstDay)
   // Five weeks when the month fits, so no row is all next month
@@ -211,4 +214,91 @@ export function draftPayload(d: EventDraft): { event: Record<string, string> } |
   const end = localTime(d.endDate, d.endTime)
   if (end <= start) return { error: 'end' }
   return { event: { summary, dtstart: localIso(start), dtend: localIso(end), ...extra } }
+}
+
+/** A person's column in the people view: their calendars, and the school timetables among them */
+export interface PersonCalendars {
+  person: string
+  calendars: string[]
+  /** Timetables whose lessons show as one block for the school day */
+  school?: string[]
+}
+
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss')
+const words = (s: string) => fold(s).split(/[^a-z0-9]+/).filter(w => w.length >= 3)
+
+/** A person's first names: of the name shown ("Anna Miller") and of the entity id (person.annie) */
+export function firstNames(hass: HomeAssistant, person: string) {
+  const name = String(hass.states[person]?.attributes.friendly_name ?? '')
+  return new Set([words(name)[0], words(person.split('.')[1] ?? '')[0]].filter((w): w is string => !!w))
+}
+
+/**
+ * Who has which calendar. A calendar named with a person's first name is theirs ("Anna", "Ben Alexander Miller
+ * Stundenplan"), a school timetable goes to the pupil it was found for. The last name never counts, it is the
+ * whole family's. `manual` (calendar_people) wins for the people it lists: exactly those calendars, none for an empty list.
+ * People without a calendar get no column.
+ */
+export function peopleCalendars(
+  hass: HomeAssistant, persons: string[], calendars: string[],
+  timetables: { name: string; timetable?: string }[] = [], manual: Record<string, string[]> = {},
+): PersonCalendars[] {
+  const named = (id: string) => new Set([...words(String(hass.states[id]?.attributes.friendly_name ?? '')), ...words(id.split('.')[1] ?? '')])
+  const school = new Set(timetables.map(s => s.timetable).filter((id): id is string => !!id))
+  return persons.map(person => {
+    const own = manual[person]
+    const first = firstNames(hass, person)
+    const list = own ?? [
+      ...calendars.filter(id => [...named(id)].some(w => first.has(w))),
+      ...timetables.filter(s => s.timetable && words(s.name).some(w => first.has(w))).map(s => s.timetable!),
+    ]
+    const unique = [...new Set(list)].filter(id => hass.states[id])
+    const lessons = unique.filter(id => school.has(id))
+    return { person, calendars: unique, ...(lessons.length ? { school: lessons } : {}) }
+  }).filter(p => p.calendars.length)
+}
+
+/** A cancelled lesson as school timetable integrations mark it */
+const CANCELLED = /^\s*(❌|\(?entf(ä|ae)llt|cancel)/i
+
+/**
+ * A school day as one block: the lessons of a timetable that follow each other (breaks up to `gap` minutes) become
+ * one event from the first to the last lesson, titled `title`, with the lessons in its description. Cancelled
+ * lessons stay in the list but don't stretch the day.
+ */
+export function mergeLessons(events: CalEvent[], timetables: string[], title: string, time: (d: Date) => string, gap = 30): CalEvent[] {
+  const school = new Set(timetables)
+  const rest = events.filter(e => !school.has(e.calendar) || e.allDay)
+  const lessons = events.filter(e => school.has(e.calendar) && !e.allDay).sort((a, b) => a.start.getTime() - b.start.getTime())
+  const blocks: { calendar: string; held: CalEvent[]; all: CalEvent[] }[] = []
+  for (const lesson of lessons) {
+    const held = !CANCELLED.test(lesson.title)
+    const last = [...blocks].reverse().find(b => b.calendar === lesson.calendar)
+    const end = last?.all[last.all.length - 1]!.end
+    if (last && end && sameDay(end, lesson.start) && lesson.start.getTime() - end.getTime() <= gap * 60_000) {
+      last.all.push(lesson)
+      if (held) last.held.push(lesson)
+    } else blocks.push({ calendar: lesson.calendar, all: [lesson], held: held ? [lesson] : [] })
+  }
+  const merged = blocks.filter(b => b.held.length).map((b): CalEvent => ({
+    id: `${b.held[0]!.id}+school`,
+    calendar: b.calendar,
+    title,
+    start: b.held[0]!.start,
+    end: b.held[b.held.length - 1]!.end,
+    allDay: false,
+    recurring: false,
+    description: b.all.map(l => `${time(l.start)} ${l.title}`).join('\n'),
+  }))
+  return [...rest, ...merged]
+}
+
+/**
+ * The one person an event of a shared calendar is about, by a first name in its title ("Zahnarzt Leni"). None when
+ * it names nobody or several people ("Leni und Tom"), so it stays where everyone sees it.
+ */
+export function aboutWhom(title: string, people: { person: string; names: Set<string> }[]): string | undefined {
+  const said = new Set(words(title))
+  const named = people.filter(p => [...p.names].some(n => said.has(n)))
+  return named.length === 1 ? named[0]!.person : undefined
 }

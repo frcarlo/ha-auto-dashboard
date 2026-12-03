@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { dayKey, draftOf, draftPayload, eventsOn, layoutDay, localIso, moveStart, newDraft, step, toEvent, viewDays, weekStart } from '../src/calendar'
+import { aboutWhom, firstNames, mergeLessons, peopleCalendars, dayKey, draftOf, draftPayload, eventsOn, layoutDay, localIso, moveStart, newDraft, step, toEvent, viewDays, weekStart } from '../src/calendar'
+import type { CalEvent } from '../src/calendar'
+import type { HomeAssistant } from '../src/types'
 
 const at = (s: string) => new Date(s)
 
@@ -82,5 +84,51 @@ describe('event form', () => {
     expect(localIso(at('2026-11-06T10:00'))).toMatch(/^2026-11-06T10:00:00[+-]\d\d:\d\d$/)
     expect(draftPayload({ ...timed, title: '  ' })).toEqual({ error: 'title' })
     expect(draftPayload({ ...timed, endTime: '09:00' })).toEqual({ error: 'end' })
+  })
+})
+
+describe('people view', () => {
+  const state = (entity_id: string, friendly_name: string) => [entity_id, { entity_id, state: 'off', attributes: { friendly_name } }]
+  const hass = { states: Object.fromEntries([
+    state('person.annie', 'Anna Miller'), state('person.ben', 'Ben Miller'), state('person.chris_m', 'Chris Miller'),
+    state('person.kiosk', 'Kiosk'),
+    state('calendar.familie', 'Familie'), state('calendar.anna_work', 'Anna Work'), state('calendar.cmiller_example_com', 'Cmiller@example.com'),
+    state('calendar.ben_stundenplan', 'Ben Alexander Miller Stundenplan'),
+  ]) } as unknown as HomeAssistant
+  const persons = ['person.annie', 'person.ben', 'person.chris_m', 'person.kiosk']
+
+  it('gives each person the calendars with their first name, and a pupil their timetable', () => {
+    const people = peopleCalendars(hass, persons, ['calendar.familie', 'calendar.anna_work', 'calendar.cmiller_example_com'],
+      [{ name: 'Ben', timetable: 'calendar.ben_stundenplan' }])
+    expect(people).toEqual([
+      { person: 'person.annie', calendars: ['calendar.anna_work'] },
+      { person: 'person.ben', calendars: ['calendar.ben_stundenplan'], school: ['calendar.ben_stundenplan'] },
+    ])
+  })
+
+  it('takes calendar_people as given, and an empty list leaves the person out', () => {
+    const people = peopleCalendars(hass, persons, ['calendar.anna_work'], [],
+      { 'person.chris_m': ['calendar.cmiller_example_com'], 'person.annie': [] })
+    expect(people).toEqual([{ person: 'person.chris_m', calendars: ['calendar.cmiller_example_com'] }])
+  })
+
+  it('puts a shared event into the column of the one person it names', () => {
+    const names = ['person.annie', 'person.ben'].map(person => ({ person, names: firstNames(hass, person) }))
+    expect(aboutWhom('Zahnarzt Ben', names)).toBe('person.ben')
+    expect(aboutWhom('Yoga mit Annie', names)).toBe('person.annie')
+    expect(aboutWhom('Ben und Anna ins Kino', names)).toBeUndefined()
+    expect(aboutWhom('Elternabend', names)).toBeUndefined()
+  })
+
+  it('makes a school day one block from the first to the last lesson held', () => {
+    const at = (h: number, m: number) => new Date(2026, 11, 3, h, m)
+    const lesson = (title: string, h: number, m: number, minutes = 45): CalEvent =>
+      ({ id: `${h}${m}`, calendar: 'calendar.s', title, start: at(h, m), end: new Date(at(h, m).getTime() + minutes * 60_000), allDay: false, recurring: false })
+    const events = [lesson('❌ Mathe (entfällt)', 8, 0), lesson('Deutsch', 8, 50), lesson('Sport', 9, 50, 90), lesson('Englisch', 14, 30)]
+    const merged = mergeLessons(events, ['calendar.s'], 'Schule', d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
+    expect(merged.map(e => [e.title, e.start.getHours(), e.start.getMinutes(), e.end.getHours(), e.end.getMinutes()])).toEqual([
+      ['Schule', 8, 50, 11, 20], ['Schule', 14, 30, 15, 15],
+    ])
+    expect(merged[0]!.description).toContain('8:00 ❌ Mathe (entfällt)')
   })
 })

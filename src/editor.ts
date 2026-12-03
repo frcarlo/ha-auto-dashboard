@@ -4,6 +4,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { cleanConfig, normalizeConfig } from './config'
 import { findSchools } from './school'
+import { peopleCalendars } from './calendar'
 import { CO2_LIMIT, HUMIDITY_LIMIT, co2Sensors, humiditySensors } from './events'
 import { HIDE_LABEL, haAreaOrder, hideOf, isRoomFavorite, orderedFloors, replaceFavorites } from './model'
 import { findAppliances } from './appliances'
@@ -620,6 +621,34 @@ export class AdStrategyEditor extends LitElement {
     return Object.keys(next).length ? next : undefined
   }
 
+  /**
+   * Whose calendars are whose, for the calendar's "People" view: per person the calendars found by their first name,
+   * changeable here. Clearing a person's choice goes back to what is found.
+   */
+  private calendarPeople(c: StrategyConfig) {
+    const hass = this.hass
+    if (!hass) return nothing
+    const persons = Object.keys(hass.states).filter(id => id.startsWith('person.') && !hass.entities[id]?.labels?.includes(HIDE_LABEL))
+    if (!persons.length) return nothing
+    const calendars = c.calendars?.length ? c.calendars : Object.keys(hass.states).filter(id => id.startsWith('calendar.'))
+    const found = peopleCalendars(hass, persons, calendars, findSchools(hass, hideOf(c)))
+    const manual = c.calendar_people ?? {}
+    const set = (person: string, list: string[]) => {
+      const next = { ...manual }
+      if (list.length) next[person] = list
+      else delete next[person]
+      this.change({ calendar_people: Object.keys(next).length ? next : undefined })
+    }
+    return html`<div class="field"><span class="label">${this.l('ed.calendar_people')}</span><span class="hint">${this.l('ed.calendar_people_hint')}</span></div>
+      ${persons.map(person => {
+        const auto = found.find(p => p.person === person)?.calendars ?? []
+        const own = manual[person]
+        const hint = own ? this.l('ed.calendar_people_own')
+          : auto.length ? `${this.l('ed.calendar_people_auto')}: ${auto.map(id => entityName(hass.states[id], id)).join(', ')}` : this.l('ed.calendar_people_none')
+        return this.field(entityName(hass.states[person], person), this.entityPicker(own ?? auto, ['calendar'], list => set(person, list)), hint)
+      })}`
+  }
+
   private field(label: string, content: TemplateResult, hint?: string) {
     return html`<div class="field">${label ? html`<span class="label">${label}</span>` : nothing}${content}${hint ? html`<span class="hint">${hint}</span>` : nothing}</div>`
   }
@@ -789,7 +818,8 @@ export class AdStrategyEditor extends LitElement {
         ${this.section('mdi:image-outline', this.l('ed.page_backgrounds'), this.renderPageBackgrounds())}
         ${this.section('mdi:calendar-month-outline', this.l('calendar'), html`
           ${this.field('', this.entityPicker(c.calendars, ['calendar'], calendars => this.change({ calendars })), this.l('ed.calendars_hint'))}
-          ${this.toggle(this.l('ed.calendar_edit'), c.calendar_edit !== false, calendar_edit => this.change({ calendar_edit: calendar_edit ? undefined : false }))}`)}
+          ${this.toggle(this.l('ed.calendar_edit'), c.calendar_edit !== false, calendar_edit => this.change({ calendar_edit: calendar_edit ? undefined : false }))}
+          ${this.calendarPeople(c)}`)}
         ${this.section('mdi:format-list-checks', this.l('lists'), this.field('', this.entityPicker(c.todo_lists, ['todo'], todo_lists => this.change({ todo_lists })), this.l('ed.todos_hint')))}
         ${this.section('mdi:television', this.l('ed.sec_tv'), this.field(this.l('ed.tv_apps'), this.chips(Object.entries(TV_APPS).map(([id, app]) => ({ id, label: app.name })),
           c.tv_apps ?? DEFAULT_TV_APPS, tv_apps => this.change({ tv_apps: tv_apps.length ? tv_apps : undefined })), this.l('ed.tv_apps_hint')))}

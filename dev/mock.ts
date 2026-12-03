@@ -569,6 +569,8 @@ const extras: HassEntity[] = [
   { entity_id: 'calendar.abfall', state: 'off', attributes: { friendly_name: 'Abfall', supported_features: 3 } },
   { entity_id: 'calendar.feiertage', state: 'off', attributes: { friendly_name: 'Feiertage' } },
   { entity_id: 'calendar.dhl_zustellungen', state: 'off', attributes: { friendly_name: 'DHL Zustellungen' } },
+  // Frank's own calendar: the calendar's people view gives him a column of his own
+  { entity_id: 'calendar.frank_arbeit', state: 'off', attributes: { friendly_name: 'Frank Arbeit', supported_features: 7 } },
   // NINA keeps one binary sensor per warning slot; ?warn=on fills the first
   { entity_id: 'binary_sensor.warning_mulheim_1', state: 'off', attributes: { friendly_name: 'Warnung Mülheim 1', device_class: 'safety' } },
   { entity_id: 'binary_sensor.warning_mulheim_2', state: 'off', attributes: { friendly_name: 'Warnung Mülheim 2', device_class: 'safety' } },
@@ -1033,6 +1035,7 @@ function calendarStore() {
     'calendar.abfall': [allDay('Restmüll', 1), allDay('Papier', 8), allDay('Gelbe Tonne', 4), allDay('Bio', 11), allDay('Restmüll', 15)],
     'calendar.feiertage': [allDay('Martinstag', 5)],
     'calendar.dhl_zustellungen': [timed('Paket von Thalia', 0, 10, 0, 240)],
+    'calendar.frank_arbeit': [timed('Team-Meeting', 0, 9, 0, 60), timed('Kundentermin', 0, 14, 0, 90, { location: 'Duisburg' }), timed('Leni abholen', 0, 13, 15, 30), timed('Zahnarzt', 1, 8, 30, 45)],
     'calendar.leni_stundenplan': untisEvents('leni'),
     'calendar.tom_stundenplan': untisEvents('tom'),
   }

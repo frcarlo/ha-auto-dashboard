@@ -24,6 +24,7 @@ import type { SearchSettings } from './search'
 import type { GoodNightSettings } from './good-night'
 import type { FaceSettings } from './cards/face'
 import type { AreaRegistryEntry, CardSlot, HassEntity, HomeAssistant, OwnCardsPage, PagePath, StrategyConfig } from './types'
+import { peopleCalendars } from './calendar'
 
 type Card = Record<string, unknown>
 type Section = { type: 'grid'; column_span?: number; cards: Card[] }
@@ -545,8 +546,16 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     ...(isAdmin ? [system('log', t(hass, 'sys.log'), 'mdi:text-box-search-outline', MAX_COLUMNS)] : []),
   ])
 
+  // Who has which calendar, for a day with a column per person; the children's timetables count as theirs
+  const calendarPeople = calendars.length ? peopleCalendars(
+    hass, allEntities(hass, { ...hide, domains: undefined }).filter(ofDomain('person')).map(e => e.entity_id),
+    calendars.map(e => e.entity_id), schools, config.calendar_people,
+  ) : []
   const calendarView = subview('calendar', t(hass, 'calendar'), 'mdi:calendar-month-outline', [
-    fullWidth([{ type: 'custom:ad-calendar', entities: calendars.map(e => e.entity_id), ...(config.calendar_edit === false ? { edit: false } : {}), ...look }]),
+    fullWidth([{
+      type: 'custom:ad-calendar', entities: calendars.map(e => e.entity_id), ...(config.calendar_edit === false ? { edit: false } : {}),
+      ...(calendarPeople.length ? { people: calendarPeople } : {}), ...look,
+    }]),
   ])
 
   // One card for all lists, so one added or deleted on the page shows without reloading

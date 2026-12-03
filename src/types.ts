@@ -286,6 +286,11 @@ export interface StrategyConfig extends Look {
   calendars?: string[]
   /** false: the calendar page only shows events, no adding, changing or deleting */
   calendar_edit?: boolean
+  /**
+   * Whose calendars are whose, for the calendar's people view: person → calendars. Without an entry a calendar
+   * named with the person's first name is theirs; an empty list leaves the person out.
+   */
+  calendar_people?: Record<string, string[]>
   /** false: no school cards (WebUntis) on Home; the pupils' rooms keep theirs */
   school_home?: boolean
   /** false: no chips for cancelled and changed lessons on Home */
