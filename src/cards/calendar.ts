@@ -8,9 +8,9 @@ import { t } from '../i18n'
 import { entityName } from '../presentation'
 import { tokens } from '../styles/tokens'
 import {
-  CALENDAR_COLORS, CAL_CREATE, CAL_DELETE, CAL_UPDATE, aboutWhom, addDays, dayKey, draftOf, firstNames, draftPayload, eventsOn, layoutDay, mergeLessons, moveStart, newDraft,
+  CALENDAR_COLORS, CAL_CREATE, CAL_DELETE, CAL_UPDATE, aboutWhom, addDays, dayCheck, dayKey, draftOf, firstNames, draftPayload, eventsOn, layoutDay, mergeLessons, moveStart, newDraft,
   sameDay, startOfDay, step, toEvent, viewDays,
-  type ApiEvent, type CalEvent, type CalendarView, type EventDraft, type PersonCalendars,
+  type ApiEvent, type CalEvent, type CalendarView, type DayHint, type EventDraft, type PersonCalendars,
 } from '../calendar'
 
 interface CalendarConfig extends BaseConfig {
@@ -71,13 +71,27 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
   busy = false
   error?: string
   private loaded = new Map<string, number>()
-  private all = new Map<string, CalEvent[]>()
+  /** Events by range, then by calendar */
+  private all = new Map<string, Map<string, CalEvent[]>>()
+  /** The range and calendars HA pushes changes for, and how to stop it */
+  private live?: { key: string; stop: Promise<(() => void) | undefined>[] }
   private resize?: ResizeObserver
   private onResize = () => this.measure()
 
   static styles = [tokens, css`
     :host { display: block; }
     .card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+
+    /* The day check: amber notes above the people's columns */
+    .hints { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hint {
+      all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px 6px 8px; border-radius: 16px;
+      font-size: var(--ad-fs-s); line-height: 18px; background: rgba(var(--ad-warning), 0.14); color: rgb(var(--ad-on-surface));
+    }
+    .hint ha-icon { --mdc-icon-size: 18px; flex: none; color: rgb(var(--ad-warning)); }
+    button.hint { cursor: pointer; }
+    button.hint:hover { background: rgba(var(--ad-warning), 0.22); }
+    button.hint:focus-visible { outline: 2px solid rgb(var(--ad-warning)); outline-offset: 2px; }
 
     .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .bar h2 { flex: 1; min-width: 0; margin: 0 0 0 8px; font-size: var(--ad-fs-l); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -247,6 +261,7 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    this.unsubscribe()
     this.resize?.disconnect()
     window.removeEventListener('resize', this.onResize)
   }
@@ -311,26 +326,66 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
     return viewDays(this.view, this.anchor, this.firstDay)
   }
 
-  /** Loads the shown range from every configured calendar, unless it is fresh. */
+  /**
+   * The shown range from every calendar. Where HA can push changes (calendar/event/subscribe, 2026.5), the card
+   * subscribes and an event added on a phone shows at once; otherwise it asks again when the range is stale.
+   */
   private async load() {
     const days = this.days
     const from = days[0]!
     const to = addDays(days[days.length - 1]!, 1)
     const key = `${dayKey(from)}|${dayKey(to)}`
-    if (Date.now() - (this.loaded.get(key) ?? 0) < STALE_MS) return this.collect(key)
+    this.collect(key)
+    if (this.hass?.connection) return this.subscribe(key, from, to)
+    if (Date.now() - (this.loaded.get(key) ?? 0) < STALE_MS) return
     this.loaded.set(key, Date.now())
+    await Promise.all(this.sources.map(id => this.fetch(key, from, to, id)))
+  }
+
+  private async fetch(key: string, from: Date, to: Date, id: string) {
     const api = this.hass?.callApi
     if (!api) return
-    const lists = await Promise.all(this.sources.map(id =>
-      api<ApiEvent[]>('GET', `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`)
-        .then(list => list.map((e, i) => toEvent(id, e, i)).filter((e): e is CalEvent => !!e))
-        .catch(() => [] as CalEvent[])))
-    this.all.set(key, lists.flat())
-    this.collect(key)
+    const list = await api<ApiEvent[]>('GET', `calendars/${id}?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`)
+      .catch(() => undefined)
+    if (list) this.store(key, id, list)
+  }
+
+  /** One subscription per calendar for the shown range; a new range or other calendars start over */
+  private subscribe(key: string, from: Date, to: Date) {
+    const sources = this.sources
+    const live = `${key}|${sources.join(',')}`
+    if (this.live?.key === live) return
+    this.unsubscribe()
+    const connection = this.hass!.connection!
+    this.live = {
+      key: live,
+      stop: sources.map(id => connection.subscribeMessage<{ events: ApiEvent[] | null }>(msg => {
+        // null: the calendar could not be read this time; keep what is there
+        if (msg.events) this.store(key, id, msg.events)
+      }, { type: 'calendar/event/subscribe', entity_id: id, start: from.toISOString(), end: to.toISOString() })
+        // An older HA without subscriptions, or a calendar it can't find: ask once
+        .catch(() => { void this.fetch(key, from, to, id); return undefined })),
+    }
+  }
+
+  private unsubscribe() {
+    this.live?.stop.forEach(p => p.then(off => off?.()).catch(() => undefined))
+    this.live = undefined
+  }
+
+  private store(key: string, id: string, list: ApiEvent[]) {
+    const range = this.all.get(key) ?? new Map<string, CalEvent[]>()
+    range.set(id, list.map((e, i) => toEvent(id, e, i)).filter((e): e is CalEvent => !!e))
+    this.all.set(key, range)
+    // Only the range on screen changes what is shown
+    const days = this.days
+    if (key === `${dayKey(days[0]!)}|${dayKey(addDays(days[days.length - 1]!, 1))}`) this.collect(key)
   }
 
   private collect(key: string) {
-    this.everyone = this.all.get(key) ?? []
+    const range = this.all.get(key)
+    if (!range) return
+    this.everyone = [...range.values()].flat()
     // Month, week and day show the page's calendars only
     const page = new Set(this.config!.entities)
     this.events = this.everyone.filter(e => page.has(e.calendar))
@@ -447,10 +502,11 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
     }
   }
 
-  /** After a change everything loads again, other ranges too */
+  /** After a change everything loads again, other ranges too; a subscription is asked again as well */
   private refresh() {
     this.loaded.clear()
     this.all.clear()
+    this.unsubscribe()
     void this.load()
   }
 
@@ -585,7 +641,10 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
           ?? (home ? t(hass, 'home') : entity.state === 'not_home' ? t(hass, 'away') : entity.state)}</span>` : nothing}
       </div>`
     }
-    return html`<div class="pscroll">
+    const hints = dayCheck(columns.filter(c => c.person).map(c => ({
+      person: c.person!, pupil: !!people.find(p => p.person === c.person)?.school?.length, events: c.events,
+    })), day, today)
+    return html`${this.renderHints(hints, new Map(columns.map(c => [c.key, c.name])))}<div class="pscroll">
       <div class="grid" style="--days:${columns.length};${width}">
         <span></span>
         ${columns.map(head)}
@@ -608,6 +667,25 @@ export class AdCalendar extends BaseCard<CalendarConfig> {
         </div>
       </div>
     </div>`
+  }
+
+  /** The day check above the people's columns; a tap opens the event it is about */
+  private renderHints(hints: DayHint[], names: Map<string, string>) {
+    if (!hints.length) return nothing
+    const hass = this.hass!
+    const hint = (h: DayHint) => {
+      if (h.kind === 'double') return { icon: 'mdi:calendar-alert', event: h.b, text: t(hass, 'cal.check_double', {
+        name: names.get(h.person) ?? '', a: h.a.title, b: h.b.title, time: this.time(h.a.start > h.b.start ? h.a.start : h.b.start) }) }
+      if (h.kind === 'pickup') return { icon: 'mdi:human-male-child', event: h.after, text: t(hass, 'cal.check_pickup', {
+        name: names.get(h.person) ?? '', time: this.time(h.at), what: h.after.title }) }
+      return { icon: 'mdi:home-export-outline', text: t(hass, 'cal.check_away', { from: this.time(h.from), to: this.time(h.to) }) }
+    }
+    return html`<div class="hints" role="list" aria-label=${t(hass, 'cal.check')}>${hints.map(h => {
+      const { icon, text, event } = hint(h)
+      return event
+        ? html`<button class="hint" role="listitem" @click=${() => this.show(event)}><ha-icon icon=${icon}></ha-icon>${text}</button>`
+        : html`<span class="hint" role="listitem"><ha-icon icon=${icon}></ha-icon>${text}</span>`
+    })}</div>`
   }
 
   private renderAgenda() {

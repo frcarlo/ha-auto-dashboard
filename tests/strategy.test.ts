@@ -264,17 +264,19 @@ describe('room page, favorites and scenes', () => {
     const floorNames = Object.values(hass.floors ?? {}).map(f => f.name)
     const byFloor = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
     const byRoom = await generateDashboard({ type: 'custom:auto-dashboard', page_floors: false }, hass)
-    const headings = (views: typeof byRoom.views, path: string) => cards(views.find(v => v.path === path)!).filter(c => c.type === 'heading').map(c => c.heading)
-    expect(headings(byFloor.views, 'lights').some(h => floorNames.includes(h))).toBe(true)
-    expect(headings(byRoom.views, 'lights').some(h => floorNames.includes(h))).toBe(false)
     // Pages with an index group their rooms by floor in it, or keep them in one list
-    const indexed = (views: typeof byRoom.views, path: string) => (views.find(v => v.path === path)!.sections as { cards: Record<string, any>[] }[])
-      .flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-index')!.groups
-    for (const path of ['energy', 'security']) {
+    const index = (views: typeof byRoom.views, path: string) => (views.find(v => v.path === path)!.sections as { cards: Record<string, any>[] }[])
+      .flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-index')!
+    const indexed = (views: typeof byRoom.views, path: string) => index(views, path).groups
+    for (const path of ['energy', 'security', 'lights', 'covers']) {
       expect(indexed(byFloor.views, path).some((g: any) => floorNames.includes(g.title))).toBe(true)
       expect(indexed(byRoom.views, path)).toHaveLength(1)
       expect(indexed(byRoom.views, path)[0].title).toBeUndefined()
     }
+    // Lights count what is on, covers what is open, plainly; security warns
+    expect(index(byFloor.views, 'lights')).toMatchObject({ badge: 'on', count_label: 'n_on' })
+    expect(index(byFloor.views, 'covers')).toMatchObject({ badge: 'on', count_label: 'n_open' })
+    expect(index(byFloor.views, 'security').badge).toBe('open')
     // The same tiles in the same order
     const tiles = (views: typeof byRoom.views) => cards(views.find(v => v.path === 'lights')!).filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
     expect(tiles(byRoom.views)).toEqual(tiles(byFloor.views))

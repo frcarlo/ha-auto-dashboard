@@ -6,11 +6,14 @@ import type { HomeAssistant } from './types'
 /** people: one day with a column per person instead of per day */
 export type CalendarView = 'month' | 'week' | 'day' | 'people'
 
-/** An event as HA's REST API returns it: all-day events have dates, timed ones date-times */
+/** A start or end: the REST API sends {date} or {dateTime}, a subscription a plain date or date-time */
+export type ApiDate = { date?: string; dateTime?: string } | string
+
+/** An event as HA's REST API or a calendar subscription returns it: all-day events have dates, timed ones date-times */
 export interface ApiEvent {
   summary?: string
-  start: { date?: string; dateTime?: string }
-  end: { date?: string; dateTime?: string }
+  start: ApiDate
+  end: ApiDate
   description?: string | null
   location?: string | null
   uid?: string | null
@@ -43,21 +46,23 @@ export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear()
 /** Local yyyy-mm-dd */
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+const timed = (value: ApiDate) => typeof value === 'string' ? value.includes('T') : !!value.dateTime
+
 /** A date-only value is a local day, not UTC midnight */
-function parse(value: { date?: string; dateTime?: string }): Date | undefined {
-  if (value.dateTime) return new Date(value.dateTime)
-  if (value.date) {
-    const [y, m, d] = value.date.split('-').map(Number)
-    return new Date(y!, m! - 1, d!)
-  }
-  return undefined
+function parse(value: ApiDate | undefined): Date | undefined {
+  if (!value) return undefined
+  const text = typeof value === 'string' ? value : value.dateTime ?? value.date
+  if (!text) return undefined
+  if (timed(value)) return new Date(text)
+  const [y, m, d] = text.split('-').map(Number)
+  return new Date(y!, m! - 1, d!)
 }
 
 export function toEvent(calendar: string, e: ApiEvent, i: number): CalEvent | undefined {
   const start = parse(e.start)
   const end = parse(e.end) ?? start
   if (!start || !end) return undefined
-  const allDay = !e.start.dateTime
+  const allDay = !timed(e.start)
   return {
     id: `${calendar}|${e.uid ?? i}|${e.recurrence_id ?? start.toISOString()}`,
     calendar, title: e.summary?.trim() || '–', start,
@@ -301,4 +306,77 @@ export function aboutWhom(title: string, people: { person: string; names: Set<st
   const said = new Set(words(title))
   const named = people.filter(p => [...p.names].some(n => said.has(n)))
   return named.length === 1 ? named[0]!.person : undefined
+}
+
+/** What the day check finds: someone booked twice, a child done when every adult is busy, everyone out at once */
+export type DayHint =
+  | { kind: 'double'; person: string; a: CalEvent; b: CalEvent }
+  | { kind: 'pickup'; person: string; at: Date; after: CalEvent }
+  | { kind: 'away'; from: Date; to: Date }
+
+export interface CheckColumn {
+  person: string
+  /** Has a school timetable: the one who may need picking up */
+  pupil: boolean
+  events: CalEvent[]
+}
+
+const MIN = 60_000
+
+/** Timed events of a day, clipped to it, earliest first */
+function busy(events: CalEvent[], day: Date) {
+  const from = startOfDay(day).getTime()
+  const to = addDays(startOfDay(day), 1).getTime()
+  return events.filter(e => !e.allDay && e.start.getTime() < to && e.end.getTime() > from)
+    .map(e => ({ e, s: Math.max(from, e.start.getTime()), t: Math.min(to, e.end.getTime()) }))
+    .sort((a, b) => a.s - b.s)
+}
+
+/** Overlapping spans joined into one */
+function union(spans: { s: number; t: number }[]) {
+  const out: { s: number; t: number }[] = []
+  for (const x of [...spans].sort((a, b) => a.s - b.s)) {
+    const last = out[out.length - 1]
+    if (last && x.s <= last.t) last.t = Math.max(last.t, x.t)
+    else out.push({ s: x.s, t: x.t })
+  }
+  return out
+}
+
+/**
+ * Warnings for one day of the people view, from the events alone:
+ * - double: a person has two events at the same time (the same event in two calendars doesn't count),
+ * - pickup: a pupil's event ends and isn't followed by another within 15 minutes, while every adult has an event,
+ * - away: two or more people, and for at least 15 minutes all of them have an event.
+ * With `now`, what is over by then is left out.
+ */
+export function dayCheck(columns: CheckColumn[], day: Date, now?: Date): DayHint[] {
+  const hints: DayHint[] = []
+  const past = (t: number) => !!now && t <= now.getTime()
+  for (const c of columns) {
+    const list = busy(c.events, day)
+    list.forEach((x, i) => list.slice(i + 1).forEach(y => {
+      const same = x.e.title === y.e.title && x.s === y.s
+      if (y.s < x.t && !same && !past(Math.min(x.t, y.t))) hints.push({ kind: 'double', person: c.person, a: x.e, b: y.e })
+    }))
+  }
+  const adults = columns.filter(c => !c.pupil).map(c => busy(c.events, day))
+  if (adults.length) for (const c of columns.filter(c => c.pupil)) {
+    const list = busy(c.events, day)
+    for (const x of list) {
+      const at = x.e.end.getTime()
+      if (at !== x.t || past(at)) continue
+      if (list.some(y => y !== x && y.s <= at + 15 * MIN && y.t > at)) continue
+      if (adults.every(a => a.some(y => y.s <= at && y.t > at))) hints.push({ kind: 'pickup', person: c.person, at: x.e.end, after: x.e })
+    }
+  }
+  if (columns.length >= 2) {
+    let common = union(busy(columns[0]!.events, day))
+    for (const c of columns.slice(1)) {
+      const theirs = union(busy(c.events, day))
+      common = common.flatMap(a => theirs.map(b => ({ s: Math.max(a.s, b.s), t: Math.min(a.t, b.t) }))).filter(x => x.t > x.s)
+    }
+    for (const x of common) if (x.t - x.s >= 15 * MIN && !past(x.t)) hints.push({ kind: 'away', from: new Date(x.s), to: new Date(x.t) })
+  }
+  return hints
 }

@@ -748,6 +748,7 @@ export function createHass(dark: boolean): HomeAssistant {
     // Daily forecast like met.no: a mild day today, rain on day three
     connection: {
       subscribeMessage: async <T,>(callback: (msg: T) => void, msg: Record<string, unknown>) => {
+        if (msg.type === 'calendar/event/subscribe') return calendarSubscribe(callback as (m: unknown) => void, msg)
         if (msg.type !== 'weather/subscribe_forecast') throw new Error(`mock: ${msg.type}`)
         const day = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.toISOString() }
         const forecast = [
@@ -1043,6 +1044,30 @@ function calendarStore() {
 }
 
 /** HA's calendar/event/create, update and delete, on the harness calendars */
+// Calendar subscriptions like HA 2026.5: the range's events right away, again after every change,
+// in the subscription's format (plain date or date-time strings)
+const calendarListeners = new Set<{ id: string; from: Date; to: Date; push: (m: unknown) => void }>()
+function calendarPush(l: { id: string; from: Date; to: Date; push: (m: unknown) => void }) {
+  const at = (v: { date?: string; dateTime?: string }) => v.dateTime ?? v.date!
+  const events = (calendarStore()[l.id] ?? [])
+    .filter(e => new Date(e.start.dateTime ?? `${e.start.date}T00:00`) < l.to && new Date(e.end.dateTime ?? `${e.end.date}T00:00`) > l.from)
+    .map(e => ({ ...e, start: at(e.start), end: at(e.end), all_day: !e.start.dateTime }))
+  setTimeout(() => l.push({ events }), 0)
+}
+function calendarSubscribe(push: (m: unknown) => void, msg: Record<string, unknown>) {
+  const l = { id: msg.entity_id as string, from: new Date(msg.start as string), to: new Date(msg.end as string), push }
+  calendarListeners.add(l)
+  calendarPush(l)
+  return () => { calendarListeners.delete(l) }
+}
+/** As if someone added an event on their phone, an hour long: addCalendarEvent('calendar.frank_arbeit', 'Dentist', 1, 12) */
+if (typeof window !== 'undefined') (window as unknown as { addCalendarEvent: (id: string, summary: string, days?: number, hour?: number) => void }).addCalendarEvent = (id, summary, days = 0, hour = 16) => {
+  const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0)
+  const end = new Date(d.getTime() + 3_600_000)
+  ;(calendarStore()[id] ??= []).push({ uid: `phone-${Date.now()}`, summary, start: { dateTime: d.toISOString() }, end: { dateTime: end.toISOString() } })
+  calendarListeners.forEach(l => l.id === id && calendarPush(l))
+}
+
 function calendarCommand(msg: Record<string, unknown>) {
   const list = calendarStore()[msg.entity_id as string] ?? []
   const when = (v: string) => (v.includes('T') ? { dateTime: new Date(v).toISOString() } : { date: v })
@@ -1055,6 +1080,7 @@ function calendarCommand(msg: Record<string, unknown>) {
     if (!target) throw new Error('Termin nicht gefunden')
     Object.assign(target, { location: undefined, description: undefined }, fields(msg.event as Record<string, string>))
   }
+  calendarListeners.forEach(l => l.id === msg.entity_id && calendarPush(l))
   return null
 }
 

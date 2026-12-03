@@ -29,8 +29,13 @@ export interface IndexRoom {
 
 export interface RoomIndexConfig extends BaseConfig {
   groups: { title?: string; rooms: IndexRoom[] }[]
-  /** power: the room's watts; open: how many windows, doors and gates are open and locks unlocked */
-  badge: 'power' | 'open'
+  /**
+   * power: the room's watts; open: how many windows, doors and gates are open and locks unlocked, as a warning;
+   * on: how many are on (lights) or open (covers), plainly, named by `count_label`
+   */
+  badge: 'power' | 'open' | 'on'
+  /** For badge on: n_on (default) or n_open */
+  count_label?: 'n_on' | 'n_open'
   /** The button that opens a room's folded cards */
   fold_label?: Key
   /** Where the nav bar sits, so the index stays below a bar at the top */
@@ -97,6 +102,7 @@ export class AdRoomIndex extends BaseCard<RoomIndexConfig> {
     .item .badge { flex: none; font-variant-numeric: tabular-nums; font-size: var(--ad-fs-xs); opacity: var(--ad-o2); }
     .item .badge.quiet { opacity: 0.35; }
     .item .badge.alert { opacity: 1; color: rgb(var(--ad-warning)); font-weight: 600; }
+    .item .badge.on { opacity: 1; color: rgb(var(--ad-warning)); }
     .item:hover { background: rgba(var(--ad-on-surface), 0.06); }
     .item[aria-current=true] { background: rgba(var(--ad-primary), 0.16); }
     .item[aria-current=true] .name { opacity: 1; font-weight: 600; }
@@ -232,6 +238,10 @@ export class AdRoomIndex extends BaseCard<RoomIndexConfig> {
       const watts = entities.reduce((sum, e) => sum + (powerW(e) ?? 0), 0)
       const { value, unit } = formatWatts(watts, hass.locale?.language ?? hass.language)
       return html`<span class="badge ${watts < 1 ? 'quiet' : ''}">${value} ${unit}</span>`
+    }
+    if (this.config!.badge === 'on') {
+      const on = entities.filter(e => isActive(e)).length
+      return on ? html`<span class="badge on">${t(hass, this.config!.count_label ?? 'n_on', { n: on })}</span>` : nothing
     }
     const open = entities.filter(isOpen).length
     return open ? html`<span class="badge alert">${t(hass, 'n_open', { n: open })}</span>` : nothing

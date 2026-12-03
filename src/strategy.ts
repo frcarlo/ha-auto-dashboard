@@ -240,6 +240,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       activity: true,
       pick: (e: HassEntity) => domainOf(e.entity_id) === 'light',
       count_label: 'n_on', action: { label: 'all_off', icon: 'mdi:lightbulb-off-outline', service: 'turn_off' },
+      // An index beside the rooms with how many lights are on in each, like Security and Energy
+      indexed: true, badge: 'on' as const,
     },
     {
       path: 'climate', icon: 'mdi:thermostat', title: t(hass, 'climate'),
@@ -273,6 +275,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       // Blinds and awnings of a room each get their own heading, so up/down never mixes with out/in
       split: (e: HassEntity) => coverKind(e),
       count_label: 'n_open', action: { label: 'all_close', icon: 'mdi:arrow-down', service: 'close_cover' },
+      indexed: true, badge: 'on' as const,
     },
     {
       path: 'security', icon: 'mdi:shield-home-outline', title: t(hass, 'security'),
@@ -685,7 +688,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       type: 'grid' as const,
       column_span: 2,
       cards: [{
-        type: 'custom:ad-room-index', badge: 'open', nav_position: position, ...look,
+        type: 'custom:ad-room-index', nav_position: position, ...look,
+        ...('badge' in page && page.badge === 'on' ? { badge: 'on', count_label: page.count_label } : { badge: 'open' }),
         groups: indexGroups(hasHere).map(group => ({
           title: group.title,
           rooms: group.areas.map(area => {

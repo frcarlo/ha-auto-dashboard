@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aboutWhom, firstNames, mergeLessons, peopleCalendars, dayKey, draftOf, draftPayload, eventsOn, layoutDay, localIso, moveStart, newDraft, step, toEvent, viewDays, weekStart } from '../src/calendar'
+import { aboutWhom, dayCheck, firstNames, mergeLessons, peopleCalendars, dayKey, draftOf, draftPayload, eventsOn, layoutDay, localIso, moveStart, newDraft, step, toEvent, viewDays, weekStart } from '../src/calendar'
 import type { CalEvent } from '../src/calendar'
 import type { HomeAssistant } from '../src/types'
 
@@ -22,6 +22,16 @@ describe('calendar', () => {
     expect(dayKey(step('month', at('2026-01-31T12:00'), 1))).toBe('2026-02-01')
     expect(dayKey(step('week', at('2026-11-06T12:00'), -1))).toBe('2026-10-30')
     expect(dayKey(step('day', at('2026-12-31T12:00'), 1))).toBe('2027-01-01')
+  })
+
+  it('reads events as a subscription pushes them, with plain date and date-time strings', () => {
+    const day = toEvent('calendar.abfall', { summary: 'Restmüll', start: '2026-12-14', end: '2026-12-15' }, 0)!
+    expect(day.allDay).toBe(true)
+    expect(day.start).toEqual(new Date(2026, 11, 14))
+    const timed = toEvent('calendar.abfall', { summary: 'Restmüll', start: '2026-12-14T07:00:00+01:00', end: '2026-12-14T07:30:00+01:00', uid: 'x' }, 0)!
+    expect(timed.allDay).toBe(false)
+    expect(timed.end.getTime() - timed.start.getTime()).toBe(30 * 60_000)
+    expect(timed.uid).toBe('x')
   })
 
   it('reads all-day events as local days, with the end exclusive', () => {
@@ -130,5 +140,44 @@ describe('people view', () => {
       ['Schule', 8, 50, 11, 20], ['Schule', 14, 30, 15, 15],
     ])
     expect(merged[0]!.description).toContain('8:00 ❌ Mathe (entfällt)')
+  })
+})
+
+describe('day check', () => {
+  const day = at('2026-11-06T00:00')
+  let n = 0
+  const ev = (title: string, from: string, to: string, calendar = 'c'): CalEvent =>
+    ({ id: `${++n}`, calendar, title, start: at(`2026-11-06T${from}`), end: at(`2026-11-06T${to}`), allDay: false, recurring: false })
+
+  it('finds a person booked twice, but not one event kept in two calendars', () => {
+    const hints = dayCheck([{ person: 'person.anna', pupil: false, events: [
+      ev('Dentist', '10:00', '11:00'), ev('Meeting', '10:30', '11:30'), ev('Bins', '07:00', '07:30', 'a'), ev('Bins', '07:00', '07:30', 'b'),
+    ] }], day)
+    expect(hints).toEqual([expect.objectContaining({ kind: 'double', person: 'person.anna' })])
+  })
+
+  it('asks who picks up when a pupil is done and every adult has an event', () => {
+    const ben = { person: 'person.ben', pupil: true, events: [ev('School', '08:00', '13:15'), ev('Football', '15:00', '16:00')] }
+    const anna = { person: 'person.anna', pupil: false, events: [ev('Work', '09:00', '14:00')] }
+    const chris = { person: 'person.chris', pupil: false, events: [ev('Shopping', '13:00', '13:30'), ev('Meeting', '15:30', '17:00')] }
+    const hints = dayCheck([ben, anna, chris], day).filter(h => h.kind === 'pickup')
+    // 13:15 both adults are busy, 16:00 only Chris
+    expect(hints).toEqual([expect.objectContaining({ person: 'person.ben', at: at('2026-11-06T13:15') })])
+    // Football right after school: no pickup in between
+    const straight = dayCheck([{ ...ben, events: [ev('School', '08:00', '13:15'), ev('Football', '13:20', '14:00')] }, anna], day)
+    expect(straight.filter(h => h.kind === 'pickup').map(h => h.kind === 'pickup' && h.at)).toEqual([])
+  })
+
+  it('says when everyone is out at once, from 15 minutes on', () => {
+    const hints = dayCheck([
+      { person: 'person.ben', pupil: true, events: [ev('School', '08:00', '13:15')] },
+      { person: 'person.anna', pupil: false, events: [ev('Work', '09:00', '10:00'), ev('Lunch', '13:05', '14:00')] },
+    ], day)
+    expect(hints.filter(h => h.kind === 'away')).toEqual([{ kind: 'away', from: at('2026-11-06T09:00'), to: at('2026-11-06T10:00') }])
+  })
+
+  it('leaves out what is over', () => {
+    const hints = dayCheck([{ person: 'person.anna', pupil: false, events: [ev('A', '10:00', '11:00'), ev('B', '10:30', '11:30')] }], day, at('2026-11-06T12:00'))
+    expect(hints).toEqual([])
   })
 })
