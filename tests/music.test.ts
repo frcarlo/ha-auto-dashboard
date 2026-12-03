@@ -86,11 +86,11 @@ describe('music helpers', () => {
     // Spotify's titles keep their dashes, Music Assistant's "Artist - Title" is split
     expect(browseToItem({ title: 'Jay-Z - Remix', media_content_id: 'spotify://01abc/spotify:track:1', media_class: 'track' }).name).toBe('Jay-Z - Remix')
     expect(playableUri({ uri: 'library://track/1', name: 'x', media_type: 'track' })).toBe('library://track/1')
-    expect(findSpotifyBrowsers(createHass(true))).toEqual(['media_player.wohnzimmer_sonos_raw'])
+    expect(findSpotifyBrowsers(createHass(true))).toEqual(['media_player.wohnzimmer_sonos_raw', 'media_player.wohnzimmer_lautsprecher'])
   })
 
   it('passes the speakers that list Spotify accounts to the card', async () => {
-    expect((await musicCard()).card!.spotify_browsers).toEqual(['media_player.wohnzimmer_sonos_raw'])
+    expect((await musicCard()).card!.spotify_browsers).toEqual(['media_player.wohnzimmer_sonos_raw', 'media_player.wohnzimmer_lautsprecher'])
   })
 })
 

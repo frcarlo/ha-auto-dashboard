@@ -4,6 +4,7 @@ import { domainOf } from '../presentation'
 import { canControl, canOpen } from '../access'
 import { applyPalette, paletteVars } from '../styles/palette'
 import { hasFailed, isWaiting, settle, subscribe, track } from '../pending'
+import { nativeTwin, withTwin } from '../twins'
 
 export interface BaseConfig extends CardLook {
   type: string
@@ -56,7 +57,8 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
     if (changed.size > 1 || !changed.has('hass')) return true
     const old = changed.get('hass') as HomeAssistant | undefined
     if (!old || old.themes !== this.hass.themes || old.entities !== this.hass.entities || old.language !== this.hass.language) return true
-    return this.watched().some(id => old.states[id] !== this.hass!.states[id])
+    const moved = (id: string) => old.states[id] !== this.hass!.states[id]
+    return this.watched().some(id => moved(id) || (id.startsWith('media_player.') && moved(nativeTwin(this.hass!, id) ?? id)))
   }
 
   private paletteKey?: string
@@ -76,7 +78,9 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
   }
 
   protected state(entityId?: string): HassEntity | undefined {
-    return entityId ? this.hass?.states[entityId] : undefined
+    const entity = entityId ? this.hass?.states[entityId] : undefined
+    // Music Assistant's player tells what its speaker plays, also when only the speaker's own player knows it
+    return entity && this.hass && entity.entity_id.startsWith('media_player.') ? withTwin(this.hass, entity) : entity
   }
 
   /** Whether the viewing user may operate this entity (per-user rules, see access.ts). */

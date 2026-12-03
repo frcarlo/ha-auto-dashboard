@@ -11,6 +11,7 @@ import { entityName } from '../presentation'
 import { entityAreaId } from '../model'
 import { cardReady, moreInfoFor, type MoreInfoSettings, type MoreInfoTarget } from '../more-info'
 import { canPopOut, feedPopOut, popOut } from '../pop-out'
+import { maTwin } from '../twins'
 import type { HomeAssistant } from '../types'
 
 export interface MoreInfoConfig extends BaseConfig, MoreInfoSettings {}
@@ -40,10 +41,17 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
     // Inside HA's dialog (a related entity) it stays HA's; from a card in this window it goes to HA's dialog too
     if (path.some(n => (n as Element).localName === 'ha-more-info-dialog')) return
     if (path.includes(this)) return void this.close()
-    const target = moreInfoFor(this.config, entityId)
+    let id = entityId
+    let target = moreInfoFor(this.config, entityId)
+    // A speaker's own player (Sonos, Cast) opens the player of its Music Assistant twin
+    const twin = !target && this.hass ? maTwin(this.hass, entityId) : undefined
+    if (twin && moreInfoFor(this.config, twin)?.kind === 'player') {
+      id = twin
+      target = { kind: 'player' }
+    }
     if (!target || (target.kind === 'card' && !cardReady(target.card.type))) return
     e.stopPropagation()
-    this.open(entityId, target)
+    this.open(id, target)
   }
 
   private onKey = (e: KeyboardEvent) => {

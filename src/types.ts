@@ -36,6 +36,10 @@ export interface DeviceRegistryEntry {
   entry_type?: string | null
   disabled_by?: string | null
   manufacturer?: string | null
+  /** [integration, id]: the ids the integrations know the device by (Sonos' RINCON_…, a Cast UUID) */
+  identifiers?: [string, string][]
+  /** [kind, value], e.g. ['mac', 'aa:bb:…'] */
+  connections?: [string, string][]
 }
 
 export interface AreaRegistryEntry {

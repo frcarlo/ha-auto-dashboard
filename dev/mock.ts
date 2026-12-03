@@ -678,6 +678,15 @@ export function createHass(dark: boolean): HomeAssistant {
       entities[entity_id] = { entity_id, device_id: d.id, platform: platform ?? d.platform, labels: [], ...(translationKey ? { translation_key: translationKey } : {}) }
     }
   }
+  // A speaker twice: Music Assistant's player and Sonos' own, which plays a story from the Sonos app
+  devices['dev-ma-wohnzimmer'] = { id: 'dev-ma-wohnzimmer', name: 'Wohnzimmer', model: 'Sonos One', area_id: 'wohnzimmer', identifiers: [['music_assistant', 'RINCON_48A6B8DD8E0001400']] }
+  devices['dev-sonos-wohnzimmer'] = { id: 'dev-sonos-wohnzimmer', name: 'Wohnzimmer', model: 'Sonos One', area_id: 'wohnzimmer', identifiers: [['sonos', 'RINCON_48A6B8DD8E0001400']] }
+  entities['media_player.ma_wohnzimmer']!.device_id = 'dev-ma-wohnzimmer'
+  states['media_player.wohnzimmer_lautsprecher'] = {
+    entity_id: 'media_player.wohnzimmer_lautsprecher', state: 'playing', last_changed: new Date(Date.now() - 60_000).toISOString(),
+    attributes: { friendly_name: 'Lautsprecher', media_title: 'Kapitel 07 – Ein Tag am Meer', media_artist: 'Hörspiel', media_album_name: 'Folge 12', supported_features: 8321599, volume_level: 0.25 },
+  }
+  entities['media_player.wohnzimmer_lautsprecher'] = { entity_id: 'media_player.wohnzimmer_lautsprecher', device_id: 'dev-sonos-wohnzimmer', platform: 'sonos', labels: [] }
   // Readings HA keeps hourly statistics for, as real sensors declare it
   const MEASURED = ['temperature', 'humidity', 'carbon_dioxide', 'power', 'pressure', 'illuminance', 'battery']
   for (const e of Object.values(states)) {

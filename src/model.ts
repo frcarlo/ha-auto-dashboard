@@ -1,6 +1,7 @@
 // Pure functions that turn the HA registries into rooms, groups and counts.
 import type { AreaRegistryEntry, FloorRegistryEntry, GroupKey, HassEntity, HomeAssistant, RoomSettings, StrategyConfig, StatusChip, EventKey } from './types'
 import { OPENING_CLASSES, deviceClassOf, domainOf, entityName, isActive } from './presentation'
+import { speakerTwins, withTwin } from './twins'
 
 export const HIDE_LABEL = 'ad_hide'
 
@@ -169,9 +170,15 @@ export function entityIndex(hass: HomeAssistant, hideLabels: string[] = []): Ind
   const all: string[] = []
   // A wall tablet's or display's own buttons (reload page, next slide, close overlays) go with its screen
   const screens = new Set(Object.values(hass.entities).filter(e => isScreenLight(hass, e.entity_id)).map(e => e.device_id).filter(Boolean))
+  const visible = (entry: { entity_id: string; hidden?: boolean; entity_category?: string | null }) =>
+    !entry.hidden && !entry.entity_category && !labelled(hass, entry.entity_id, labels)
+  // A speaker shows once: as Music Assistant's player, unless that one is hidden
+  const { toMa } = speakerTwins(hass)
   for (const entry of Object.values(hass.entities)) {
-    if (entry.hidden || entry.entity_category || labelled(hass, entry.entity_id, labels) || isScreenLight(hass, entry.entity_id)) continue
+    if (!visible(entry) || isScreenLight(hass, entry.entity_id)) continue
     if (domainOf(entry.entity_id) === 'button' && entry.device_id && screens.has(entry.device_id)) continue
+    const ma = toMa.get(entry.entity_id)
+    if (ma && hass.entities[ma] && visible(hass.entities[ma]!)) continue
     all.push(entry.entity_id)
     const areaId = entityAreaId(hass, entry.entity_id)
     if (!areaId) continue
@@ -206,10 +213,16 @@ export function deviceEntityIds(hass: HomeAssistant, deviceId: string): string[]
 export const deviceEntities = (hass: HomeAssistant, deviceId: string): HassEntity[] =>
   deviceEntityIds(hass, deviceId).map(id => hass.states[id]).filter((e): e is HassEntity => !!e)
 
+/** An entity's state; a Music Assistant player with what its speaker plays (see twins.ts) */
+function stateOf(hass: HomeAssistant, id: string): HassEntity | undefined {
+  const entity = hass.states[id]
+  return entity && id.startsWith('media_player.') ? withTwin(hass, entity) : entity
+}
+
 export function areaEntities(hass: HomeAssistant, areaId: string, hide: Hide = {}): HassEntity[] {
   return (entityIndex(hass, hide.labels).byArea.get(areaId) ?? [])
     .filter(shown(hide))
-    .map(id => hass.states[id]!)
+    .map(id => stateOf(hass, id)!)
     .filter(Boolean)
 }
 
@@ -218,7 +231,7 @@ export function allEntities(hass: HomeAssistant, hide: Hide = {}, areaIds?: stri
   if (areaIds) return areaIds.flatMap(id => areaEntities(hass, id, hide))
   return entityIndex(hass, hide.labels).all
     .filter(shown(hide))
-    .map(id => hass.states[id]!)
+    .map(id => stateOf(hass, id)!)
     .filter(Boolean)
 }
 
