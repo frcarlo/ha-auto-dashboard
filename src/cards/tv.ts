@@ -143,7 +143,7 @@ export class AdTv extends BaseCard<TvCardConfig> {
     const level = typeof a.volume_level === 'number' ? Math.round(a.volume_level * 100) : undefined
     return html`<div class="card ${on ? 'on' : ''} ${off ? 'unavailable' : ''}">
       <div class="head">
-        <button class="info" @click=${() => this.moreInfo(tv.entity)}>
+        <button class="info" @click=${() => this.moreInfo(tv.entity, true)}>
           <ha-icon icon=${on ? 'mdi:television-play' : 'mdi:television'}></ha-icon>
           <span class="text"><span class="title">${tv.name}</span><span class="sub">${sub}</span></span>
         </button>

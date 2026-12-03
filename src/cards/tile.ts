@@ -78,6 +78,7 @@ export class AdTile extends BaseCard<TileConfig> {
     /* Content above the material layers */
     .top, .bottom, .big, .row-text, .row > ha-icon, .row > .pilot, .row > .btn { position: relative; z-index: 1; }
     .top { display: flex; align-items: flex-start; gap: 8px; }
+    .top > .kind { --mdc-icon-size: 18px; opacity: var(--ad-o2); flex: none; }
     .name {
       flex: 1; min-width: 0; font-size: var(--ad-fs-s); font-weight: 500; line-height: 1.25; opacity: 0.85; letter-spacing: 0;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -520,8 +521,13 @@ export class AdTile extends BaseCard<TileConfig> {
     const artist = (entity.attributes.media_artist ?? entity.attributes.app_name) as string | undefined
     const active = playing || entity.state === 'paused'
     const art = picture && active
+    // A TV: a tap opens its remote, and a button says so
+    const tv = entity.attributes.device_class === 'tv'
+    const remote = tv && !off && entity.state !== 'off' ? html`<button class="btn" aria-label=${t(this.hass, 'tv.remote')} title=${t(this.hass, 'tv.remote')}
+      @click=${() => this.moreInfo(entity.entity_id)}><ha-icon icon="mdi:remote-tv"></ha-icon></button>` : nothing
     return this.wrap(`media ${art ? 'art' : ''} ${off}`, html`
       <div class="top">
+        ${tv ? html`<ha-icon class="kind" icon="mdi:television"></ha-icon>` : nothing}
         <span class="name">${this.label}</span>
         <span class="pilot ${playing ? 'on' : ''}"></span>
       </div>
@@ -533,8 +539,8 @@ export class AdTile extends BaseCard<TileConfig> {
         </div>
         ${active && this.controllable ? html`<div class="ctl" @click=${this.stop} @pointerdown=${this.stop}>
           <button class="btn" aria-label="play/pause" @click=${() => this.call('media_player', 'media_play_pause', entity.entity_id)}><ha-icon icon=${playing ? 'mdi:pause' : 'mdi:play'}></ha-icon></button>
-          <button class="btn" aria-label="next" @click=${() => this.call('media_player', 'media_next_track', entity.entity_id)}><ha-icon icon="mdi:skip-next"></ha-icon></button>
-        </div>` : nothing}
+          ${tv ? remote : html`<button class="btn" aria-label="next" @click=${() => this.call('media_player', 'media_next_track', entity.entity_id)}><ha-icon icon="mdi:skip-next"></ha-icon></button>`}
+        </div>` : tv && remote !== nothing ? html`<div class="ctl" @click=${this.stop} @pointerdown=${this.stop}>${remote}</div>` : nothing}
       </div>
     `, {
       style: art ? `background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.25)), url('${picture}') center / cover no-repeat` : '',

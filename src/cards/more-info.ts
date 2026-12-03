@@ -36,8 +36,10 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
   private onEvent = (e: Event) => {
     const detail = (e as CustomEvent<{ entityId?: string; [NATIVE]?: boolean } | undefined>).detail
     const entityId = detail?.entityId
-    if (!entityId || detail[NATIVE] || !this.isConnected || !this.config) return
+    if (!entityId || !this.isConnected || !this.config) return
     const path = e.composedPath()
+    // HA's dialog asked for from a card in this window (the remote's head): the window makes way for it
+    if (detail[NATIVE]) return void (path.includes(this) && this.close())
     // Inside HA's dialog (a related entity) it stays HA's; from a card in this window it goes to HA's dialog too
     if (path.some(n => (n as Element).localName === 'ha-more-info-dialog')) return
     if (path.includes(this)) return void this.close()
@@ -98,6 +100,14 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
     if (target.kind === 'player') {
       const el = document.createElement('ad-music') as Content
       el.setConfig?.({ type: 'custom:ad-music', players: this.config?.players ?? [], solo: entityId, ...look })
+      el.hass = this.hass
+      this.content = el
+      return
+    }
+    // The dashboard's own cards (a TV's remote) are made here, without HA's helpers
+    if (target.card.type.startsWith('custom:ad-')) {
+      const el = document.createElement(target.card.type.slice('custom:'.length)) as Content
+      el.setConfig?.({ ...target.card, ...look })
       el.hass = this.hass
       this.content = el
       return

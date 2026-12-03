@@ -88,9 +88,10 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
     return canControl(this.config?.access, entityId)
   }
 
-  protected moreInfo(entityId: string) {
+  /** HA's dialog, or the dashboard's window in its place; `native` asks for HA's dialog itself */
+  protected moreInfo(entityId: string, native = false) {
     if (!canOpen(this.config?.access, entityId)) return
-    this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId }, bubbles: true, composed: true }))
+    this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId, ...(native ? { ad_native: true } : {}) }, bubbles: true, composed: true }))
   }
 
   /** Navigate to a view of the current dashboard. */

@@ -3,6 +3,8 @@
 // open the dashboard's own player unless a rule says otherwise. A card that is not installed (anymore) leaves HA's
 // dialog in place, so a rule never makes a tap do nothing.
 import { domainOf } from './presentation'
+import type { Tv } from './appliances'
+import type { TvApp } from './tv-apps'
 
 /** A card as in a dashboard's YAML; the tapped entity is filled in when it names none */
 export type MoreInfoCard = { type: string } & Record<string, unknown>
@@ -19,7 +21,14 @@ export interface MoreInfoSettings {
   rules?: MoreInfoRules
   /** The music players, as on the music page */
   players: import('./music').MusicPlayer[]
+  /** The TVs: a tap on one opens its remote */
+  tvs?: Tv[]
+  tv_apps?: TvApp[]
 }
+
+/** The TV an entity belongs to: its player, its remote, or the same set through another integration */
+export const tvOf = (tvs: Tv[] | undefined, entityId: string) =>
+  tvs?.find(tv => tv.entity === entityId || tv.remote === entityId || tv.others.includes(entityId))
 
 const isCard = (rule: unknown): rule is MoreInfoCard =>
   !!rule && typeof rule === 'object' && !Array.isArray(rule) && typeof (rule as MoreInfoCard).type === 'string' && !!(rule as MoreInfoCard).type.trim()
@@ -41,6 +50,9 @@ export function moreInfoFor(settings: MoreInfoSettings | undefined, entityId: st
   const rule = ruleOf(settings.rules, entityId)
   if (rule === false) return undefined
   if (isCard(rule)) return { kind: 'card', card: withEntity(rule, entityId) }
+  // A TV opens its remote, unless a rule says otherwise
+  const tv = rule === undefined ? tvOf(settings.tvs, entityId) : undefined
+  if (tv) return { kind: 'card', card: { type: 'custom:ad-tv', tv, ...(settings.tv_apps ? { apps: settings.tv_apps } : {}) } }
   const speaker = domainOf(entityId) === 'media_player'
   if (rule === 'player') return speaker ? { kind: 'player' } : undefined
   return speaker && settings.players.some(p => p.entity === entityId) ? { kind: 'player' } : undefined

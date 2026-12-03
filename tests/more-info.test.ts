@@ -54,3 +54,21 @@ describe('more_info rules', () => {
     expect(cardReady('tile', defined)).toBe(true)
   })
 })
+
+describe('a TV\'s remote on tap', () => {
+  const tv = { name: 'TV', area: 'wohnzimmer', entity: 'media_player.tv', remote: 'remote.tv', keys: 'androidtv_remote' as const, others: ['media_player.tv_adb'] }
+  const settings: MoreInfoSettings = { players: [], tvs: [tv], tv_apps: [{ name: 'Netflix', package: 'com.netflix.ninja' }] }
+
+  it('opens the remote for the TV, its remote and the same set through another integration', () => {
+    for (const id of ['media_player.tv', 'remote.tv', 'media_player.tv_adb']) {
+      expect(moreInfoFor(settings, id)).toEqual({ kind: 'card', card: { type: 'custom:ad-tv', tv, apps: settings.tv_apps } })
+    }
+    expect(moreInfoFor(settings, 'media_player.kuche')).toBeUndefined()
+  })
+
+  it('leaves a TV with a rule of its own to the rule', () => {
+    expect(moreInfoFor({ ...settings, rules: { 'media_player.tv': false } }, 'media_player.tv')).toBeUndefined()
+    expect(moreInfoFor({ ...settings, rules: { media_player: { type: 'custom:mini-media-player' } } }, 'media_player.tv'))
+      .toEqual({ kind: 'card', card: { type: 'custom:mini-media-player', entity: 'media_player.tv' } })
+  })
+})

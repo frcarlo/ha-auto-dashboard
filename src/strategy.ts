@@ -350,8 +350,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   }
   // Speakers open the dashboard's own player, and own rules put cards in place of HA's dialog; the bar carries them too
   const moreInfoRules = config.more_info && typeof config.more_info === 'object' && Object.keys(config.more_info).length ? config.more_info : undefined
-  const moreInfo: MoreInfoSettings | undefined = musicPlayers.length || moreInfoRules
-    ? { players: musicPlayers, ...(moreInfoRules ? { rules: moreInfoRules } : {}) } : undefined
+  const moreInfo: MoreInfoSettings | undefined = musicPlayers.length || moreInfoRules || tvs.length
+    ? {
+      players: musicPlayers, ...(moreInfoRules ? { rules: moreInfoRules } : {}),
+      ...(tvs.length ? { tvs, tv_apps: tvApps(config.tv_apps) } : {}),
+    } : undefined
   // The good-night check and leaving home: the dashboard's rooms and filters, the night scene and the alarm;
   // their buttons open them from Home
   const night = config.good_night === false ? undefined : config.good_night ?? {}

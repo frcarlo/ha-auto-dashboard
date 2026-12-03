@@ -23,6 +23,8 @@ const PAUSE = 1
 const NEXT_TRACK = 32
 const PLAY = 16384
 
+const isTv = (e: HassEntity) => e.attributes.device_class === 'tv'
+
 export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
   static properties = { ...BaseCard.properties, picked: { state: true } }
   /** Player the user switched to with +N or controlled; stays while it is still active */
@@ -38,6 +40,8 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
       background: center / cover rgba(var(--ad-on-surface), 0.08);
     }
     .art ha-icon { opacity: var(--ad-o3); }
+    /* A TV's picture is wider than a cover */
+    .art.tv { width: 64px; flex-basis: 64px; border-radius: 10px; }
     .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .title { font-size: var(--ad-fs-m); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: var(--ad-fs-s); opacity: var(--ad-o2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -78,12 +82,16 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
     return this.players.map(e => e.entity_id)
   }
 
-  /** Playing first, most recently started first; then players paused in the last few minutes. */
+  /**
+   * Playing first, most recently started first; then players paused in the last few minutes; then TVs that are on
+   * without telling that they play (an app's menu, live TV).
+   */
   private active(): HassEntity[] {
     const since = (e: HassEntity) => Date.parse(e.last_changed ?? '') || 0
     const playing = this.players.filter(e => e.state === 'playing').sort((a, b) => since(b) - since(a))
     const paused = this.players.filter(e => e.state === 'paused' && Date.now() - since(e) < PAUSED_FOR).sort((a, b) => since(b) - since(a))
-    return [...playing, ...paused]
+    const tvsOn = this.players.filter(e => isTv(e) && e.state === 'on').sort((a, b) => since(b) - since(a))
+    return [...playing, ...paused, ...tvsOn]
   }
 
   protected updated() {
@@ -111,6 +119,7 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
     const a = player.attributes
     const features = Number(a.supported_features ?? 0)
     const playing = player.state === 'playing'
+    const tv = isTv(player)
     const picture = a.entity_picture as string | undefined
     const area = this.hass!.areas[entityAreaId(this.hass!, player.entity_id) ?? '']?.name
     const title = (a.media_title ?? a.app_name ?? entityName(player)) as string
@@ -121,7 +130,7 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
 
     return html`<div class="card" role="button" tabindex="0" @click=${() => this.moreInfo(player.entity_id)}
       @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && this.moreInfo(player.entity_id)}>
-      <div class="art" style=${picture ? `background-image:url('${picture}')` : ''}>${picture ? nothing : html`<ha-icon icon="mdi:music"></ha-icon>`}</div>
+      <div class="art ${tv ? 'tv' : ''}" style=${picture ? `background-image:url('${picture}')` : ''}>${picture ? nothing : html`<ha-icon icon=${tv ? 'mdi:television' : 'mdi:music'}></ha-icon>`}</div>
       <div class="text">
         <span class="title">${title}</span>
         <span class="sub">${sub}</span>
@@ -131,8 +140,10 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
           @click=${() => this.next(list, player)}>+${list.length - 1}</button>` : nothing}
         ${ctl && features & (playing ? PAUSE : PLAY) ? html`<button class="btn main" aria-label="play/pause"
           @click=${() => this.control(player, 'media_play_pause')}><ha-icon icon=${playing ? 'mdi:pause' : 'mdi:play'}></ha-icon></button>` : nothing}
-        ${ctl && features & NEXT_TRACK ? html`<button class="btn" aria-label="next"
+        ${!tv && ctl && features & NEXT_TRACK ? html`<button class="btn" aria-label="next"
           @click=${() => this.control(player, 'media_next_track')}><ha-icon icon="mdi:skip-next"></ha-icon></button>` : nothing}
+        ${tv ? html`<button class="btn" aria-label=${t(this.hass, 'tv.remote')} title=${t(this.hass, 'tv.remote')}
+          @click=${() => this.moreInfo(player.entity_id)}><ha-icon icon="mdi:remote-tv"></ha-icon></button>` : nothing}
       </div>
     </div>`
   }
