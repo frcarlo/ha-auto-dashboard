@@ -278,6 +278,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       // What happened today, beside the tiles
       activity: true,
       pick: (e: HassEntity) => SECURITY_GROUPS.includes(groupOf(e)!), count_label: 'n_open',
+      // Many rooms with a few sensors each: an index beside them tells where something is open
+      indexed: true,
       // Motion and smoke are not "open"; only openings, gates and locks count
       counts: (e: HassEntity) => ['opening', 'gate', 'lock'].includes(groupOf(e)!),
     },
@@ -585,28 +587,35 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     const half = Math.ceil(list.length / 2)
     return [{ areas: list.slice(0, half) }, { areas: list.slice(half) }]
   }
+  // A page with an index beside its rooms: by floor, or all rooms in one list
+  const indexGroups = (has: (area: AreaRegistryEntry) => boolean): { title?: string; areas: AreaRegistryEntry[] }[] =>
+    (config.page_floors !== false ? floors.map(g => ({ title: g.floor?.name ?? t(hass, 'other_rooms'), areas: g.areas.filter(has) })) : [{ areas: areas.filter(has) }])
+      .filter(g => g.areas.length)
   const titled = (title: string | undefined, cards: Card[]) => (cards.length && title ? [heading(title), ...cards] : cards)
 
-  // Energy: the house, then per floor each room's sensors next to a graph of the last day
+  // Energy: the house, then per floor each room's sensors, a graph of them behind a button
   const powerOpts = { ...hideOpts, ...skipOpts, ...look }
+  const energyRooms = indexGroups(area => areaEntities(hass, area.area_id, hide).some(consumer)).map(group => ({
+    title: group.title,
+    rooms: group.areas.map(area => {
+      const sensors = areaEntities(hass, area.area_id, hide).filter(consumer).map(e => e.entity_id)
+      return {
+        id: area.area_id, name: area.name, ...(area.icon ? { icon: area.icon } : {}), badge: sensors,
+        cards: [{ type: 'custom:ad-power', variant: 'room', areas: [area.area_id], wide: true, ...sourceOpts, ...powerOpts }],
+        // The history graph needs no long-term statistics; the legend grows with the sensors, the plot keeps about four rows
+        fold: [{ type: 'custom:ad-history', entities: sensors, ...look, grid_options: { columns: 'full', rows: Math.min(10, 4 + Math.ceil(sensors.length / 2)) } }],
+      }
+    }),
+  }))
   const energyView = subview('energy', t(hass, 'energy'), 'mdi:lightning-bolt-outline', [
     // The house sum spans the whole page, however many columns the floors below get
     ...(hasPower ? [fullWidth([{ type: 'custom:ad-power', variant: 'house', areas: indoor.map(a => a.area_id), ...sourceOpts, ...powerOpts }])] : []),
     // Gas and water side by side: today, this month, the cost, the flow and the last day per hour
     ...(meters.length ? [fullWidth([heading(t(hass, 'meter.heading'), 'mdi:gauge'), { type: 'custom:ad-meters', meters, ...look }])] : []),
-    ...pageGroups(area => areaEntities(hass, area.area_id, hide).some(consumer)).map((group): Section => {
-      const cards = group.areas.flatMap(area => {
-        const sensors = areaEntities(hass, area.area_id, hide).filter(consumer)
-        // Card and graph each take the full row: HA packs sections densely and would otherwise
-        // slide the next room's card next to this room's graph. The history graph needs no long-term statistics.
-        return [
-          { type: 'custom:ad-power', variant: 'room', areas: [area.area_id], wide: true, ...sourceOpts, ...powerOpts },
-          // The legend grows with the sensors; the plot keeps about four rows of its own
-          { type: 'custom:ad-history', entities: sensors.map(e => e.entity_id), ...look, grid_options: { columns: 'full', rows: Math.min(10, 4 + Math.ceil(sensors.length / 2)) } },
-        ]
-      })
-      return { type: 'grid', column_span: 2, cards: titled(group.title, cards) }
-    }).filter(section => section.cards.length),
+    // The rooms beside an index of them, each with its watts; the graphs stay folded until opened
+    ...(energyRooms.length ? [fullWidth([{
+      type: 'custom:ad-room-index', groups: energyRooms, badge: 'power', fold_label: 'index.history', nav_position: position, ...look,
+    }])] : []),
   ])
 
   const roomViews: View[] = areas.map(area => {
@@ -646,28 +655,44 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       const here = roomSet(areaId)
       return page.entities.filter(e => here.has(e))
     }
+    // A room: its heading leading to the room page, with the control for all of it, and its tiles
+    const roomCards = (area: AreaRegistryEntry, entities: HassEntity[]): Card[] => {
+      const roomHeading = { icon: area.icon ?? undefined, path: areaPath(area.area_id), sub: true }
+      const tiles = (list: HassEntity[]) => list.map(e => tile(e, area.name))
+      const kinds = page.split ? [...new Set(entities.map(page.split))] : []
+      if (kinds.length < 2) return [groupHeading(area.name, entities, roomHeading), ...tiles(entities)]
+      // Several kinds in one room: the room heading only names it, each kind brings its own control
+      return [
+        groupHeading(area.name, [], roomHeading),
+        ...kinds.flatMap(kind => {
+          const ofKind = entities.filter(e => page.split!(e) === kind)
+          return [groupHeading(t(hass, `group.${kind}` as Key), ofKind, { minor: true }), ...tiles(ofKind)]
+        }),
+      ]
+    }
+    const hasHere = (area: AreaRegistryEntry) => inArea(area.area_id).length > 0
     // One section per floor (or half of the rooms) with a subtitle per room, so single-entity rooms don't each fill a section
-    const floorSections: Section[] = pageGroups(area => inArea(area.area_id).length > 0).map(group => {
-      const rooms = group.areas.map(area => ({ area, entities: inArea(area.area_id) }))
-      return {
-        type: 'grid' as const,
-        column_span: 2,
-        cards: titled(group.title, rooms.flatMap(({ area, entities }) => {
-          const roomHeading = { icon: area.icon ?? undefined, path: areaPath(area.area_id), sub: true }
-          const tiles = (list: HassEntity[]) => list.map(e => tile(e, area.name))
-          const kinds = page.split ? [...new Set(entities.map(page.split))] : []
-          if (kinds.length < 2) return [groupHeading(area.name, entities, roomHeading), ...tiles(entities)]
-          // Several kinds in one room: the room heading only names it, each kind brings its own control
-          return [
-            groupHeading(area.name, [], roomHeading),
-            ...kinds.flatMap(kind => {
-              const ofKind = entities.filter(e => page.split!(e) === kind)
-              return [groupHeading(t(hass, `group.${kind}` as Key), ofKind, { minor: true }), ...tiles(ofKind)]
-            }),
-          ]
+    const floorSections: Section[] = 'indexed' in page && page.indexed ? [{
+      type: 'grid' as const,
+      column_span: 2,
+      cards: [{
+        type: 'custom:ad-room-index', badge: 'open', nav_position: position, ...look,
+        groups: indexGroups(hasHere).map(group => ({
+          title: group.title,
+          rooms: group.areas.map(area => {
+            const entities = inArea(area.area_id)
+            return {
+              id: area.area_id, name: area.name, ...(area.icon ? { icon: area.icon } : {}),
+              badge: entities.filter(page.counts ?? (() => true)).map(e => e.entity_id), cards: roomCards(area, entities),
+            }
+          }),
         })),
-      }
-    }).filter(section => section.cards.length)
+      }],
+    }] : pageGroups(hasHere).map(group => ({
+      type: 'grid' as const,
+      column_span: 2,
+      cards: titled(group.title, group.areas.flatMap(area => roomCards(area, inArea(area.area_id)))),
+    })).filter(section => section.cards.length)
     const placed = new Set(areas.flatMap(area => inArea(area.area_id)))
     const rest = page.entities.filter(e => !placed.has(e))
     // A page that lays out its rooms itself gets them by floor in one card

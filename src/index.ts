@@ -15,6 +15,7 @@ import { AdGroupHeading } from './cards/group-heading'
 import { AdRoomHeader } from './cards/room-header'
 import { AdClimateRoom } from './cards/climate-room'
 import { AdClimateRooms } from './cards/climate-rooms'
+import { AdRoomIndex } from './cards/room-index'
 import { AdScenes } from './cards/scenes'
 import { AdTimers } from './cards/timers'
 import { AdNowPlaying } from './cards/now-playing'
@@ -83,6 +84,7 @@ define('ad-group-heading', AdGroupHeading)
 define('ad-room-header', AdRoomHeader)
 define('ad-climate-room', AdClimateRoom)
 define('ad-climate-rooms', AdClimateRooms)
+define('ad-room-index', AdRoomIndex)
 define('ad-scenes', AdScenes)
 define('ad-timers', AdTimers)
 define('ad-now-playing', AdNowPlaying)

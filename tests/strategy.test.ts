@@ -4,6 +4,12 @@ import { findCameras, detectionsFrom, detectionKind, isFaceEntity } from '../src
 import { createHass } from '../dev/mock'
 import { cleanConfig } from '../src/config'
 
+
+/** The cards inside a row, and the rooms' cards inside an index (folded ones too) */
+const unpack = (c: Record<string, any>): Record<string, any>[] => c.type === 'custom:ad-row' ? c.cards
+  : c.type === 'custom:ad-room-index' ? c.groups.flatMap((g: any) => g.rooms.flatMap((r: any) => [...r.cards, ...(r.fold ?? [])]))
+  : [c]
+
 describe('generateDashboard', () => {
   it('builds home, domain and room views from the registries', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
@@ -29,7 +35,7 @@ describe('generateDashboard', () => {
     const sections = views[0]!.sections as { cards: Record<string, any>[] }[]
     const floors = sections.slice(1, -1).map(s => s.cards[0]!.heading)
     expect(floors).toEqual(['Obergeschoss', 'Erdgeschoss', 'Keller', 'Weitere Räume'])
-    const rooms = sections.flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c]).filter(c => c.type === 'custom:ad-room-card').map(c => c.area)
+    const rooms = sections.flatMap(s => s.cards).flatMap(unpack).filter(c => c.type === 'custom:ad-room-card').map(c => c.area)
     expect(new Set(rooms).size).toBe(rooms.length)
   })
 
@@ -66,7 +72,7 @@ describe('generateDashboard', () => {
 
   it('shows the climate page as one card with the rooms by floor, each with its thermostat, readings and windows', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
-    const cards = (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+    const cards = (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
     const all = cards.filter(c => c.type === 'custom:ad-climate-rooms')
     expect(all).toHaveLength(1)
     const rooms = all[0]!.groups.flatMap((g: any) => g.rooms)
@@ -79,7 +85,7 @@ describe('generateDashboard', () => {
 
   it('gives blinds and awnings of one room their own headings on the covers page', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
-    const cards = (views.find(v => v.path === 'covers')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+    const cards = (views.find(v => v.path === 'covers')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
     const kinds = cards.filter(c => c.type === 'custom:ad-group-heading' && c.minor)
     expect(kinds.map(c => [c.title, c.entities])).toEqual([['Beschattung', ['cover.esszimmer']], ['Markisen', ['cover.esszimmer_markise']]])
     expect(cards.find(c => c.type === 'custom:ad-group-heading' && c.title === 'Esszimmer')!.control).toBeUndefined()
@@ -102,14 +108,14 @@ describe('generateDashboard', () => {
     const entities = (path: string) => JSON.stringify(views.find(v => v.path === path)!.sections)
     expect(entities('area-kuche')).not.toContain('switch.kuche_kaffee')
     expect(entities('area-kuche')).toContain('light.kuche')
-    const cards = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+    const cards = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
     expect(cards.find(c => c.type === 'custom:ad-status-bar')).toMatchObject({ hide_labels: ['technik'] })
     expect(cards.filter(c => c.type === 'custom:ad-room-card').every(c => c.hide_labels?.[0] === 'technik')).toBe(true)
   })
 })
 
 describe('filters and nav position', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('floors limits rooms, pages and the status bar to those floors', async () => {
     const { title, views } = await generateDashboard({ type: 'custom:auto-dashboard', floors: ['og'] }, createHass(true))
@@ -145,7 +151,7 @@ describe('filters and nav position', () => {
 })
 
 describe('per-user rules', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
   const asUser = (name: string, is_admin = false) => {
     const hass = createHass(true)
     hass.user = { id: `id-${name}`, name, is_admin }
@@ -190,7 +196,7 @@ describe('per-user rules', () => {
 })
 
 describe('room page, favorites and scenes', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('room pages open with the room header and group headings with bulk controls', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
@@ -259,9 +265,15 @@ describe('room page, favorites and scenes', () => {
     const byFloor = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
     const byRoom = await generateDashboard({ type: 'custom:auto-dashboard', page_floors: false }, hass)
     const headings = (views: typeof byRoom.views, path: string) => cards(views.find(v => v.path === path)!).filter(c => c.type === 'heading').map(c => c.heading)
-    for (const path of ['lights', 'energy']) {
-      expect(headings(byFloor.views, path).some(h => floorNames.includes(h))).toBe(true)
-      expect(headings(byRoom.views, path).some(h => floorNames.includes(h))).toBe(false)
+    expect(headings(byFloor.views, 'lights').some(h => floorNames.includes(h))).toBe(true)
+    expect(headings(byRoom.views, 'lights').some(h => floorNames.includes(h))).toBe(false)
+    // Pages with an index group their rooms by floor in it, or keep them in one list
+    const indexed = (views: typeof byRoom.views, path: string) => (views.find(v => v.path === path)!.sections as { cards: Record<string, any>[] }[])
+      .flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-index')!.groups
+    for (const path of ['energy', 'security']) {
+      expect(indexed(byFloor.views, path).some((g: any) => floorNames.includes(g.title))).toBe(true)
+      expect(indexed(byRoom.views, path)).toHaveLength(1)
+      expect(indexed(byRoom.views, path)[0].title).toBeUndefined()
     }
     // The same tiles in the same order
     const tiles = (views: typeof byRoom.views) => cards(views.find(v => v.path === 'lights')!).filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
@@ -298,7 +310,7 @@ describe('room page, favorites and scenes', () => {
 })
 
 describe('groups by function and now playing', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('the covers page only has shading; garage and window drives go to security', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
@@ -334,7 +346,7 @@ describe('groups by function and now playing', () => {
 })
 
 describe('energy, maintenance, cameras and lists', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('adds energy and maintenance pages, energy in the nav and both linked from Home', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
@@ -379,6 +391,13 @@ describe('energy, maintenance, cameras and lists', () => {
     expect(rows).toContainEqual([1, 5])
     expect(energy.filter(c => c.type === 'custom:ad-power' && c.variant === 'room').map(c => c.areas[0]))
       .toEqual(expect.arrayContaining(['kuche', 'wohnzimmer', 'buro_keller']))
+    // The rooms sit beside an index with their watts; each graph stays folded until opened
+    const index = (views.find(v => v.path === 'energy')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-index')!
+    expect(index.badge).toBe('power')
+    const kuche = index.groups.flatMap((g: any) => g.rooms).find((r: any) => r.id === 'kuche')
+    expect(kuche.cards.map((c: any) => c.type)).toEqual(['custom:ad-power'])
+    expect(kuche.fold.map((c: any) => c.type)).toEqual(['custom:ad-history'])
+    expect(kuche.badge).toContain('sensor.kuche_backofen')
   })
 
   it('outdoor areas leave the indoor average; updates are for admins only', async () => {
@@ -417,7 +436,7 @@ describe('energy, maintenance, cameras and lists', () => {
 describe('primary color', () => {
   it('reaches every card, and an invalid value is ignored', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: '#0ea5e9' }, createHass(true))
-    const all = views.flatMap(v => (v.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])).filter(c => String(c.type).startsWith('custom:'))
+    const all = views.flatMap(v => (v.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)).filter(c => String(c.type).startsWith('custom:'))
     expect(all.every(c => c.primary_color === '#0ea5e9')).toBe(true)
     const bad = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: 'blau' }, createHass(true))
     expect(JSON.stringify(bad.views)).not.toContain('primary_color')
@@ -474,7 +493,7 @@ describe('primary color', () => {
 })
 
 describe('room settings, own cards and energy settings', () => {
-  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('applies hidden groups, order and own cards on the room page', async () => {
     const config = {
@@ -588,7 +607,7 @@ describe('to-do lists', () => {
 })
 
 describe('appliances and TVs', () => {
-  const cardsOf = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
+  const cardsOf = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('gives each room its appliance cards and takes their read-outs out of the groups', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
