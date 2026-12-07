@@ -49,7 +49,7 @@ export class AdNowPlaying extends BaseCard<NowPlayingConfig> {
     .btn { width: 34px; height: 34px; }
     .btn.main { background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); }
     .more {
-      all: unset; cursor: pointer; padding: 4px 9px; border-radius: 999px; font-size: var(--ad-fs-s); font-weight: 600;
+      all: unset; cursor: pointer; padding: 4px 9px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); font-weight: 600;
       background: rgba(var(--ad-on-surface), 0.08);
     }
     .more:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }

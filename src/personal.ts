@@ -2,10 +2,11 @@
 // HA keeps them per user on the server (frontend user data), which every user may write, admin or not,
 // so a wall tablet's user sets them on the tablet and they survive a cleared cache or a new device.
 import { cleanPages } from './config'
-import type { FaceConfig, HomeAssistant, NavPosition, PagePath, StrategyConfig, ThemeMode, UserRule } from './types'
+import type { FaceConfig, HomeAssistant, LookStyle, NavPosition, PagePath, StrategyConfig, ThemeMode, UserRule } from './types'
 
 export interface PersonalSettings {
   theme?: ThemeMode
+  look?: LookStyle
   glass?: boolean
   primary_color?: string
   nav_position?: NavPosition
@@ -61,7 +62,7 @@ export function withPersonal(config: StrategyConfig, personal?: PersonalSettings
   const pick = <K extends keyof PersonalSettings>(key: K) => (personal[key] !== undefined ? { [key]: personal[key] } : {})
   return {
     ...config,
-    ...pick('theme'), ...pick('glass'), ...pick('primary_color'), ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
+    ...pick('theme'), ...pick('look'), ...pick('glass'), ...pick('primary_color'), ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
     ...(personal.pages ? { pages: mergePages(config.pages, personal.pages) } : {}),
   }
 }

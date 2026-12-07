@@ -65,7 +65,7 @@ export class AdFloorTabs extends BaseCard<FloorTabsConfig> {
     .tabs::-webkit-scrollbar { display: none; }
     .tab {
       all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
-      padding: 0 14px 0 12px; cursor: pointer; border-radius: 999px; font-size: var(--ad-fs-m); font-weight: 500; white-space: nowrap;
+      padding: 0 14px 0 12px; cursor: pointer; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-m); font-weight: 500; white-space: nowrap;
       background: rgba(var(--ad-on-surface), 0.08); transition: background 0.15s ease, box-shadow 0.15s ease;
     }
     .tab:hover { background: rgba(var(--ad-on-surface), 0.14); }
@@ -73,7 +73,7 @@ export class AdFloorTabs extends BaseCard<FloorTabsConfig> {
     .tab ha-icon { --mdc-icon-size: 20px; opacity: var(--ad-o2); }
     /* How many rooms the floor has: quiet, in a small pill of its own */
     .n {
-      min-width: 22px; box-sizing: border-box; padding: 1px 7px; border-radius: 999px; text-align: center;
+      min-width: 22px; box-sizing: border-box; padding: 1px 7px; border-radius: var(--ad-pill, 999px); text-align: center;
       font-size: var(--ad-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; background: rgba(var(--ad-on-surface), 0.1);
     }
     /*

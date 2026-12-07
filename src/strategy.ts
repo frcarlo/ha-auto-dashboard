@@ -17,7 +17,7 @@ import type { MoreInfoSettings } from './more-info'
 import { meterSources } from './meters'
 import { findMusicPlayers, findSpotifyBrowsers } from './music'
 import { tvApps } from './tv-apps'
-import { glassBackground, imageBackground, isHexColor, pageBackground } from './styles/palette'
+import { glassBackground, imageBackground, isHexColor, pageBackground, paperBackground } from './styles/palette'
 import { printers } from './printers'
 import type { NavItem } from './cards/nav-bar'
 import type { SearchSettings } from './search'
@@ -91,6 +91,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const ownHidden = new Set<string>(personal?.hide_pages ?? [])
   const look = {
     ...(config.theme ? { theme: config.theme } : {}),
+    ...(config.look === 'paper' ? { look: 'paper' as const } : {}),
     ...(config.glass ? { glass: true } : {}),
     ...(isHexColor(config.primary_color) ? { primary_color: config.primary_color } : {}),
     ...(access !== 'full' ? { access } : {}),
@@ -579,7 +580,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     fullWidth([{
       type: 'custom:ad-settings', dashboard: dashboardPath(), ...look,
       base: {
-        theme: baseConfig.theme ?? 'auto', glass: !!baseConfig.glass, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
+        theme: baseConfig.theme ?? 'auto', look: baseConfig.look ?? 'harmony', glass: !!baseConfig.glass, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
         nav_position: baseConfig.nav_position ?? 'bottom', face: faceFor(baseConfig, rule) ?? false, favorites: baseConfig.favorites ?? [],
         floor_tabs: !!baseConfig.floor_tabs, page_floors: baseConfig.page_floors !== false, ...(baseConfig.floor_start ? { floor_start: baseConfig.floor_start } : {}),
       },
@@ -749,7 +750,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   // Glass needs something to blur, so it brings its own lit backdrop.
   const background = config.background_image?.trim() ? imageBackground(config.background_image, config.theme)
     : look.glass ? glassBackground(look.primary_color, config.theme)
-    : look.primary_color ? pageBackground(look.primary_color, config.theme) : undefined
+    : look.primary_color ? pageBackground(look.primary_color, config.theme)
+    : look.look === 'paper' ? paperBackground(config.theme) : undefined
   // Own cards (pages: <page>: cards: top/bottom) go below the page's header and at its end, like a room's
   const withOwnCards = (view: View): View => {
     const page = config.pages?.[String(view.path) as OwnCardsPage]
@@ -769,8 +771,23 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     sections.splice(end, 0, ...own(cards.bottom))
     return { ...view, sections }
   }
+  // HA's own heading card can't take the paper look, so paper draws its headings with ours, same text, icon and link
+  const paperHeading = (card: Card): Card => {
+    if (card.type !== 'heading') return card
+    const link = (card.tap_action as { navigation_path?: string } | undefined)?.navigation_path
+    return {
+      type: 'custom:ad-group-heading', title: card.heading, entities: [],
+      ...(card.icon ? { icon: card.icon } : {}),
+      ...(link ? { path: link.split('/').slice(2).join('/') } : {}),
+      ...(card.heading_style === 'subtitle' ? { sub: true } : {}),
+      ...look,
+    }
+  }
+  const paperHeadings = (view: View): View => look.look !== 'paper' || !Array.isArray(view.sections) ? view
+    : { ...view, sections: (view.sections as Section[]).map(s => ({ ...s, cards: s.cards.map(paperHeading) })) }
   const views = [home, ...domainViews, ...(hasMusic ? [musicView] : []), ...(calendars.length ? [calendarView] : []), ...(hasLists ? [listsView] : []), ...(hasEnergy ? [energyView] : []), ...(hasMaintenance ? [maintenanceView] : []), ...(allowPersonal ? [settingsView] : []), ...roomViews]
     .filter(view => !ownHidden.has(String(view.path)))
+    .map(paperHeadings)
     .map(withOwnCards)
   return {
     title,

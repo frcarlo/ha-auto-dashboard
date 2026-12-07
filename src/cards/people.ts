@@ -79,7 +79,7 @@ export const peopleStyles = css`
   .person:focus-visible, .alarm:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
   .alarm {
     all: unset; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px 4px 8px; margin-left: 4px; cursor: pointer;
-    border-radius: 999px; font-size: var(--ad-fs-s); white-space: nowrap; background: rgba(var(--ad-on-surface), 0.08);
+    border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); white-space: nowrap; background: rgba(var(--ad-on-surface), 0.08);
   }
   .alarm ha-icon { --mdc-icon-size: 16px; }
   .alarm.success ha-icon { color: rgb(var(--ad-success)); }

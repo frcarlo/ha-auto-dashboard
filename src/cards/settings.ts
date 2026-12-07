@@ -9,13 +9,13 @@ import { entityIcon, entityName, shortName } from '../presentation'
 import { loadPersonal, personalDiff, savePersonal, type PersonalSettings } from '../personal'
 import { tokens } from '../styles/tokens'
 import { SLIDE_INTERVALS, withAlbum } from '../album-picker'
-import type { FaceConfig, FaceStyle, NavPosition, OwnCardsPage, PagePath, ThemeMode } from '../types'
+import type { FaceConfig, FaceStyle, NavPosition, LookStyle, OwnCardsPage, PagePath, ThemeMode } from '../types'
 
 interface SettingsConfig extends BaseConfig {
   /** The dashboard's url path: settings are kept per dashboard */
   dashboard: string
   /** What the dashboard has set, before the user's own settings */
-  base: Required<Pick<PersonalSettings, 'theme' | 'glass' | 'nav_position' | 'favorites'>> & { primary_color?: string; face: FaceConfig | false; floor_tabs?: boolean; floor_start?: string; page_floors?: boolean }
+  base: Required<Pick<PersonalSettings, 'theme' | 'look' | 'glass' | 'nav_position' | 'favorites'>> & { primary_color?: string; face: FaceConfig | false; floor_tabs?: boolean; floor_start?: string; page_floors?: boolean }
   /** The pages of the nav bar the user may switch off */
   pages: { path: string; icon: string; label: string }[]
   /** The admin switched the face off for this user */
@@ -262,6 +262,9 @@ export class AdSettings extends BaseCard<SettingsConfig> {
       ${this.field(this.l('ed.theme'), this.seg<ThemeMode>(
         [['auto', this.l('ed.theme_auto')], ['dark', this.l('ed.theme_dark')], ['light', this.l('ed.theme_light')]],
         d.theme ?? 'auto', theme => this.set({ theme })), undefined, ['theme'])}
+      ${this.field(this.l('ed.style'), this.seg<LookStyle>(
+        [['harmony', this.l('ed.style_harmony')], ['paper', this.l('ed.style_paper')]],
+        d.look ?? 'harmony', look => this.set({ look })), undefined, ['look'])}
       ${this.field(this.l('ed.primary'), html`<div class="colors">${SWATCHES.map(c => html`
         <button class="swatch" style="background:${c}" aria-label=${c} aria-pressed=${color === c}
           @click=${() => this.set({ primary_color: c === SWATCHES[0] ? undefined : c })}></button>`)}</div>`, undefined, ['primary_color'])}

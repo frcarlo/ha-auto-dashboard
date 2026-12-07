@@ -50,7 +50,7 @@ export class AdGroupHeading extends BaseCard<GroupHeadingConfig> {
     .ctl { display: flex; align-items: center; gap: 4px; align-self: center; }
     /* Bulk actions are words, so it is clear what happens to the whole group */
     .act {
-      all: unset; cursor: pointer; padding: 4px 12px; border-radius: 999px; font-size: var(--ad-fs-s); font-weight: 500; white-space: nowrap;
+      all: unset; cursor: pointer; padding: 4px 12px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); font-weight: 500; white-space: nowrap;
       background: rgba(var(--ad-on-surface), 0.07);
     }
     .act:hover { background: rgba(var(--ad-on-surface), 0.12); }
@@ -61,6 +61,14 @@ export class AdGroupHeading extends BaseCard<GroupHeadingConfig> {
     .count.busy { opacity: 1; color: rgb(var(--ad-primary)); animation: ad-wait 0.8s ease-in-out infinite alternate; }
     .count.failed { opacity: 1; color: rgb(var(--ad-error)); font-weight: 500; }
     @media (prefers-reduced-motion: reduce) { .count.busy { animation: none; } }
+
+    /* Paper: a floor is a quiet caption in spaced capitals, a room a plain bold name; actions are squared */
+    :host([paper]) .wrap:not(.sub, .minor) .title {
+      font-size: var(--ad-fs-s); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; opacity: var(--ad-o2);
+    }
+    :host([paper]) .sub .title { font-weight: 600; }
+    :host([paper]) .act { border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--ad-edge); }
+    :host([paper]) .act.ask { background: rgb(var(--ad-error)); box-shadow: none; }
   `]
 
   getGridOptions() {

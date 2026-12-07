@@ -190,7 +190,7 @@ export class AdTile extends BaseCard<TileConfig> {
     /* A socket's current power, tappable for its history */
     .watts { position: relative; z-index: 1; flex: none; font-size: var(--ad-fs-m); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; opacity: 0.85; }
     .off-btn {
-      all: unset; position: relative; z-index: 1; flex: none; cursor: pointer; padding: 7px 14px; border-radius: 999px;
+      all: unset; position: relative; z-index: 1; flex: none; cursor: pointer; padding: 7px 14px; border-radius: var(--ad-pill, 999px);
       background: rgb(var(--ad-error)); color: #fff; font-size: var(--ad-fs-s); font-weight: 600;
     }
     .off-btn.go { background: rgb(var(--ad-primary)); }

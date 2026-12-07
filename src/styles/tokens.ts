@@ -1,5 +1,6 @@
 // HArmony palette (nuxt/plugins/vuetify.ts) and card surface (assets/css/main.css).
 import { css } from 'lit'
+import { paper } from './paper'
 
 export const tokens = css`
   :host {
@@ -14,6 +15,8 @@ export const tokens = css`
     --ad-success: 22, 163, 74;
     --ad-error: 220, 38, 38;
     --ad-radius: 24px;
+    /* Chips and pills: fully round here, squared in the paper look */
+    --ad-pill: 999px;
     --ad-shadow: 0 10px 28px rgba(148, 163, 184, 0.08);
     --ad-glass-bg: rgba(255, 255, 255, 0.56);
     --ad-glass-blur: blur(30px) saturate(140%);
@@ -155,4 +158,7 @@ export const tokens = css`
     opacity: var(--ad-o3);
   }
   .tag.on { color: rgb(var(--ad-warning)); opacity: 0.9; }
+
+  /* The paper look sits on top of everything above */
+  ${paper}
 `

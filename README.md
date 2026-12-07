@@ -138,6 +138,7 @@ strategy:
   type: custom:auto-dashboard
   title: Home              # otherwise the name under Settings → Dashboards
   theme: auto              # auto | dark | light, auto follows HA's dark mode
+  look: harmony            # harmony | paper: graphite with orange for what is on, flat cards with a hairline, Archivo typeface
   glass: false             # frosted-glass cards, with a soft light in the muted accent color behind them
   background_image: /local/garden.jpg   # photo behind the cards, veiled in the page color; replaces the glass light
   primary_color: "#14b8a6" # accent color, everything else is derived from it
@@ -307,7 +308,7 @@ The dashboard doesn't hide HA's header and sidebar itself; the [kiosk-mode](http
 
 ### Own settings
 
-Every user, including one without admin rights like a wall tablet's, opens the **Settings** page with the cog next to the clock on Home. It is grouped into Look, Navigation (where the bar sits and which pages are in it, as chips), Floors, Favorites, Face and Own cards (folded away until opened or in use). There they choose, for themselves only, theme, accent color, frosted glass, the nav bar position, floors as tabs on Home and the floor it opens on, the pages grouped by floor or by room only (with more than one floor), the face and when it appears, which pages are in their bar, their favorites, devices and rooms (search, add, reorder, remove), and own Lovelace cards at the top or the bottom of Home and the pages, which they alone see after the dashboard's own cards. The starting point is what the dashboard has set; "Reset everything" goes back to it.
+Every user, including one without admin rights like a wall tablet's, opens the **Settings** page with the cog next to the clock on Home. It is grouped into Look, Navigation (where the bar sits and which pages are in it, as chips), Floors, Favorites, Face and Own cards (folded away until opened or in use). There they choose, for themselves only, theme, look (HArmony or Paper), accent color, frosted glass, the nav bar position, floors as tabs on Home and the floor it opens on, the pages grouped by floor or by room only (with more than one floor), the face and when it appears, which pages are in their bar, their favorites, devices and rooms (search, add, reorder, remove), and own Lovelace cards at the top or the bottom of Home and the pages, which they alone see after the dashboard's own cards. The starting point is what the dashboard has set; "Reset everything" goes back to it.
 
 - Settings are stored in HA with the user (not in the browser), per dashboard, and only what differs from the dashboard. They apply on every device the user is signed in on and survive a cleared cache. If the admin later changes something the user hasn't touched, the change reaches them.
 - A value the user set apart from the dashboard keeps winning over it, also when the admin changes it later. The settings page marks each such value with "As dashboard", which takes the dashboard's value back for that one setting. In the editor, the admin sees "Your own setting … applies to you" under the settings they changed for themself, with a reset; HA lets each user read only their own settings, so the editor can't show other users'.
@@ -330,7 +331,7 @@ npm run deploy  # copy the bundle to HA_WWW_TARGET (Samba mount or scp)
 npm run push    # push the bundle as an inline resource over WebSocket (HA_URL/HA_TOKEN in .env)
 ```
 
-The test page (`dev/`) renders the generated views roughly like HA's sections view, with fake states from `dev/mock.ts`. Service calls change the fake states, more-info appears as a toast. `?theme=light` and `?glass` switch the look, `?nav=left` moves the nav bar, `?editor` shows the config editor.
+The test page (`dev/`) renders the generated views roughly like HA's sections view, with fake states from `dev/mock.ts`. Service calls change the fake states, more-info appears as a toast. `?theme=light`, `?look=paper` and `?glass` switch the look, `?nav=left` moves the nav bar, `?editor` shows the config editor.
 
 | File | Contents |
 |---|---|
@@ -339,8 +340,13 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/presentation.ts` | icons, active/inactive, colors (ported from HArmony) |
 | `src/personal.ts` | users' own settings |
 | `src/styles/tokens.ts` | colors, card shape, glass |
+| `src/styles/paper.ts` | the Paper look and its typeface |
 | `src/cards/*` | `ad-tile`, `ad-room-card`, `ad-status-bar`, `ad-header`, `ad-nav-bar` and the page cards |
 
 ## Release
 
 Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the version, builds and attaches `auto-dashboard.js` to the release. HACS downloads the file from there.
+
+## Credits
+
+The colors of the Paper look follow [Grafit Cards](https://github.com/dnlbbrg/grafit-cards) (MIT). The Archivo typeface it uses is by the Archivo Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

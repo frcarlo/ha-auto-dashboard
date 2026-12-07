@@ -103,6 +103,21 @@ describe('generateDashboard', () => {
     expect(header).toMatchObject({ theme: 'light', glass: true })
   })
 
+  it('look: paper reaches the cards and brings its own page, HArmony leaves the page to HA', async () => {
+    const paper = await generateDashboard({ type: 'custom:auto-dashboard', look: 'paper', theme: 'light' }, createHass(true))
+    const header = (paper.views[0]!.sections as { cards: Record<string, any>[] }[])[0]!.cards[0]!
+    expect(header).toMatchObject({ look: 'paper' })
+    expect(paper.views[0]!.background).toBe('#f2f2f1')
+    // HA's heading card can't take the look, so paper draws its headings itself
+    const cards = (view: Record<string, any>) => ((view.sections ?? []) as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
+    expect(paper.views.flatMap(cards).some(c => c.type === 'heading')).toBe(false)
+    expect(paper.views.flatMap(cards).filter(c => c.type === 'custom:ad-group-heading').every(c => c.look === 'paper')).toBe(true)
+    const harmony = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    expect((harmony.views[0]!.sections as { cards: Record<string, any>[] }[])[0]!.cards[0]!.look).toBeUndefined()
+    expect(harmony.views[0]!.background).toBeUndefined()
+    expect(harmony.views.flatMap(cards).some(c => c.type === 'heading')).toBe(true)
+  })
+
   it('hide_labels drops labelled entities from room pages and reaches the cards', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_labels: ['technik'] }, createHass(true))
     const entities = (path: string) => JSON.stringify(views.find(v => v.path === path)!.sections)

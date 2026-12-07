@@ -236,7 +236,7 @@ export class AdSpotlight extends BaseCard<SpotlightConfig> {
     .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; flex: none; }
     .chips::-webkit-scrollbar { display: none; }
     .chip {
-      flex: none; padding: 7px 13px; border-radius: 999px; font-size: var(--ad-fs-s); white-space: nowrap;
+      flex: none; padding: 7px 13px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); white-space: nowrap;
       background: rgba(var(--ad-on-surface), 0.07); transition: background 0.15s ease, color 0.15s ease;
     }
     .chip:hover { background: rgba(var(--ad-on-surface), 0.12); }

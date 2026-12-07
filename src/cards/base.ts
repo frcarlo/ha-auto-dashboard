@@ -3,6 +3,7 @@ import type { CardLook, HassEntity, HomeAssistant } from '../types'
 import { domainOf } from '../presentation'
 import { canControl, canOpen } from '../access'
 import { applyPalette, paletteVars } from '../styles/palette'
+import { usePaperFont } from '../styles/paper'
 import { hasFailed, isWaiting, settle, subscribe, track } from '../pending'
 import { nativeTwin, withTwin } from '../twins'
 
@@ -68,6 +69,9 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
     const dark = theme === 'dark' || (theme === 'auto' && !!this.hass?.themes?.darkMode)
     this.toggleAttribute('dark', dark)
     this.toggleAttribute('glass', !!this.config?.glass)
+    const paper = this.config?.look === 'paper'
+    this.toggleAttribute('paper', paper)
+    if (paper) usePaperFont()
     // Inline variables beat the :host defaults in the shadow styles
     const color = this.config?.primary_color
     const key = color ? `${color}|${dark}` : ''

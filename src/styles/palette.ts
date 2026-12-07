@@ -1,6 +1,7 @@
 // One primary color in, the whole palette out: background, surfaces and text take its hue (slightly tinted,
 // like the slate default next to indigo), the accent is tuned for dark and light, info sits next to it.
 // Warning, error and success keep their hues: amber means light on, red means alarm, whatever the accent.
+import { PAPER_BG } from './paper'
 
 /** Every variable the palette sets on a card host; removed again when the option goes away. */
 export const PALETTE_VARS = [
@@ -135,6 +136,9 @@ export function pageBackground(hex: string, theme: 'auto' | 'dark' | 'light' = '
   if (!dark || !light) return undefined
   return byTheme(theme, dark, light)
 }
+
+/** The paper look's page, behind cards without an accent of their own */
+export const paperBackground = (theme: 'auto' | 'dark' | 'light' = 'auto') => byTheme(theme, PAPER_BG.dark, PAPER_BG.light)
 
 /** Set the palette on an element, or clear it when there is none. */
 export function applyPalette(el: HTMLElement, vars: Record<string, string> | undefined) {

@@ -88,7 +88,7 @@ export class AdSystem extends BaseCard<SystemConfig> {
     .backup.failed > ha-icon { color: rgb(var(--ad-error)); }
     .backup .text .name { white-space: normal; }
     .act {
-      all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: var(--ad-fs-s);
+      all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--ad-pill, 999px); cursor: pointer; font-size: var(--ad-fs-s);
       background: rgba(var(--ad-primary), 0.14); color: rgb(var(--ad-primary)); white-space: nowrap;
     }
     .act ha-icon { --mdc-icon-size: 16px; }

@@ -37,7 +37,7 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     .temp { font-size: var(--ad-fs-l); font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .chip {
       all: unset; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; cursor: pointer;
-      border-radius: 999px; font-size: var(--ad-fs-xs); background: rgba(var(--ad-on-surface), 0.08); white-space: nowrap;
+      border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-xs); background: rgba(var(--ad-on-surface), 0.08); white-space: nowrap;
     }
     .chip ha-icon { --mdc-icon-size: 13px; opacity: var(--ad-o2); }
     /* Rooms with nothing to show still get their icon instead of an empty card */

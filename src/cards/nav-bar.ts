@@ -88,6 +88,18 @@ const barStyles = css`
     :host([pos=left]) a, :host([pos=right]) a { flex: none; width: 64px; padding: 8px 0; }
     :host([pos=left]) .search, :host([pos=right]) .search { flex: none; width: 64px; height: 48px; }
   }
+
+  /* Paper: a plain sheet with a hairline; the page you are on in ink, marked by a short signal line */
+  :host([paper]) nav, :host([paper]) .sheet {
+    border-radius: 12px; background: var(--ad-surface); backdrop-filter: none; -webkit-backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px var(--ad-edge), 0 6px 20px rgba(0, 0, 0, 0.08);
+  }
+  :host([paper]) a, :host([paper]) .search { position: relative; border-radius: 8px; }
+  :host([paper]) a[aria-current=page] { color: rgb(var(--ad-on-surface)); background: none; font-weight: 600; }
+  :host([paper]) a[aria-current=page]::after {
+    content: ''; position: absolute; left: 50%; bottom: 1px; width: 18px; height: 2px; margin-left: -9px; background: rgb(var(--ad-warning));
+  }
+  :host([paper]) a.more[aria-expanded=true] { background: rgba(var(--ad-on-surface), 0.06); }
 `
 
 let bar: HTMLElement | undefined
@@ -138,7 +150,7 @@ function placePopup(config: NavBarConfig | undefined, hass: unknown) {
     const ha = document.querySelector('home-assistant')?.shadowRoot
     ;(ha ?? document.body).appendChild(popup)
   }
-  const next = { type: 'popup', popups: config.popups, theme: config.theme, glass: config.glass, primary_color: config.primary_color, access: config.access }
+  const next = { type: 'popup', popups: config.popups, theme: config.theme, look: config.look, glass: config.glass, primary_color: config.primary_color, access: config.access }
   if (JSON.stringify(popup.config) !== JSON.stringify(next)) popup.setConfig(next)
   popup.hass = hass as AdPopup['hass']
 }
@@ -162,7 +174,7 @@ function placeMoreInfo(config: NavBarConfig | undefined, hass: unknown) {
     const ha = document.querySelector('home-assistant')?.shadowRoot
     ;(ha ?? document.body).appendChild(moreInfo)
   }
-  const next = { type: 'more-info', ...config.more_info, theme: config.theme, glass: config.glass, primary_color: config.primary_color, access: config.access }
+  const next = { type: 'more-info', ...config.more_info, theme: config.theme, look: config.look, glass: config.glass, primary_color: config.primary_color, access: config.access }
   if (JSON.stringify(moreInfo.config) !== JSON.stringify(next)) moreInfo.setConfig(next)
   moreInfo.hass = hass as AdMoreInfo['hass']
 }
@@ -186,7 +198,7 @@ function placeSpotlight(config: NavBarConfig | undefined, hass: unknown) {
     ;(ha ?? document.body).appendChild(spotlight)
   }
   const pages = config.items.map(({ path, icon, label }) => ({ path, icon, label }))
-  const next = { type: 'spotlight', search: config.search, pages, theme: config.theme, glass: config.glass, primary_color: config.primary_color, access: config.access }
+  const next = { type: 'spotlight', search: config.search, pages, theme: config.theme, look: config.look, glass: config.glass, primary_color: config.primary_color, access: config.access }
   if (JSON.stringify(spotlight.config) !== JSON.stringify(next)) spotlight.setConfig(next)
   spotlight.hass = hass as AdSpotlight['hass']
 }
@@ -206,7 +218,7 @@ function placeGoodNight(config: NavBarConfig | undefined, hass: unknown) {
     const ha = document.querySelector('home-assistant')?.shadowRoot
     ;(ha ?? document.body).appendChild(goodNight)
   }
-  const next = { type: 'good-night', good_night: config.good_night, theme: config.theme, glass: config.glass, primary_color: config.primary_color, access: config.access }
+  const next = { type: 'good-night', good_night: config.good_night, theme: config.theme, look: config.look, glass: config.glass, primary_color: config.primary_color, access: config.access }
   if (JSON.stringify(goodNight.config) !== JSON.stringify(next)) goodNight.setConfig(next)
   goodNight.hass = hass as AdGoodNight['hass']
 }
@@ -374,6 +386,7 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
   private paint() {
     if (!bar?.shadowRoot || !this.config) return
     bar.toggleAttribute('dark', this.hasAttribute('dark'))
+    bar.toggleAttribute('paper', this.hasAttribute('paper'))
     // The bar lives outside the card, so it takes over the card's palette
     for (const name of PALETTE_VARS) {
       const value = this.style.getPropertyValue(name)

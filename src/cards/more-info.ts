@@ -96,7 +96,7 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
   open(entityId: string, target: MoreInfoTarget) {
     this.shown = { entityId, target }
     this.content = undefined
-    const look = { theme: this.config?.theme, glass: this.config?.glass, primary_color: this.config?.primary_color, access: this.config?.access }
+    const look = { theme: this.config?.theme, look: this.config?.look, glass: this.config?.glass, primary_color: this.config?.primary_color, access: this.config?.access }
     if (target.kind === 'player') {
       const el = document.createElement('ad-music') as Content
       el.setConfig?.({ type: 'custom:ad-music', players: this.config?.players ?? [], solo: entityId, ...look })
@@ -134,7 +134,7 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
     const el = document.createElement('ad-pop-player') as Content
     el.setConfig?.({
       type: 'custom:ad-pop-player', players: this.config?.players ?? [], solo: entityId,
-      theme: this.config?.theme, primary_color: this.config?.primary_color, access: this.config?.access,
+      theme: this.config?.theme, look: this.config?.look, primary_color: this.config?.primary_color, access: this.config?.access,
     })
     if (await popOut(el, this.hass, { width: 420, height: 640 })) this.close()
   }

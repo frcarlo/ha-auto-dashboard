@@ -290,7 +290,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .tile .play { position: absolute; right: 8px; bottom: 8px; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; }
     .tile:hover .play, .tile:focus-within .play, .tile .play.busy { opacity: 1; transform: none; }
     .tile.on .art { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
-    .badge { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font-size: var(--ad-fs-xs); font-weight: 700; background: rgb(var(--ad-error)); color: #fff; }
+    .badge { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-xs); font-weight: 700; background: rgb(var(--ad-error)); color: #fff; }
     .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: pulse 1.4s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: 0.3; } }
 
@@ -352,7 +352,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .pop .note { padding: 6px 12px 10px; font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
 
     /* Detail: a playlist, album or artist */
-    .back { all: unset; display: inline-flex; align-items: center; gap: 6px; font-size: var(--ad-fs-s); opacity: var(--ad-o2); cursor: pointer; margin-bottom: 14px; padding: 4px 8px 4px 4px; border-radius: 999px; }
+    .back { all: unset; display: inline-flex; align-items: center; gap: 6px; font-size: var(--ad-fs-s); opacity: var(--ad-o2); cursor: pointer; margin-bottom: 14px; padding: 4px 8px 4px 4px; border-radius: var(--ad-pill, 999px); }
     .back:hover { opacity: 1; background: rgba(var(--ad-on-surface), 0.06); }
     .hero { display: flex; align-items: flex-end; gap: 22px; margin-bottom: 20px; }
     .hero .art { width: 168px; height: 168px; flex: 0 0 168px; border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); }
@@ -401,11 +401,11 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
 
     /* Search */
     .search { display: flex; gap: 8px; margin-bottom: 22px; }
-    .search label { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 46px; border-radius: 999px; background: rgba(var(--ad-on-surface), 0.07); }
+    .search label { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 46px; border-radius: var(--ad-pill, 999px); background: rgba(var(--ad-on-surface), 0.07); }
     .search label:focus-within { outline: 2px solid rgb(var(--ad-primary)); }
     .search input { all: unset; flex: 1; min-width: 0; font-size: var(--ad-fs-m); }
     .search input::placeholder { color: rgba(var(--ad-on-surface), 0.45); }
-    .pill { all: unset; box-sizing: border-box; padding: 0 18px; height: 46px; border-radius: 999px; display: inline-flex; align-items: center; cursor: pointer; font-weight: 600; font-size: var(--ad-fs-m);
+    .pill { all: unset; box-sizing: border-box; padding: 0 18px; height: 46px; border-radius: var(--ad-pill, 999px); display: inline-flex; align-items: center; cursor: pointer; font-weight: 600; font-size: var(--ad-fs-m);
       background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); }
     .pill[disabled] { opacity: 0.4; pointer-events: none; }
     .pill.quiet { height: 36px; background: rgba(var(--ad-on-surface), 0.08); color: inherit; }
@@ -449,7 +449,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .player .np { font-size: var(--ad-fs-s); opacity: var(--ad-o2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }
     .player .foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .player .foot input { flex: 1; }
-    .chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: var(--ad-fs-s); font-weight: 600; cursor: pointer; white-space: nowrap;
+    .chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); font-weight: 600; cursor: pointer; white-space: nowrap;
       background: rgba(var(--ad-on-surface), 0.08); }
     .chip ha-icon { --mdc-icon-size: 14px; }
     .chip.on { background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
@@ -493,7 +493,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .right .vol { width: 110px; }
     input[type=range] { accent-color: rgb(var(--ad-primary)); height: 4px; min-width: 0; cursor: pointer; margin: 0; }
     input[type=range][disabled] { opacity: 0.35; cursor: default; }
-    .message { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; font-size: var(--ad-fs-s); white-space: nowrap;
+    .message { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 8px 14px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); white-space: nowrap;
       background: rgb(var(--ad-on-surface)); color: var(--ad-surface); }
 
     /* Narrow cards: tabs instead of the side, the bar in two lines */

@@ -4,7 +4,7 @@ import { cleanConfig, normalizeConfig } from '../src/config'
 describe('cleanConfig', () => {
   it('drops defaults and empty values but keeps type and users', () => {
     expect(cleanConfig({
-      type: 'custom:auto-dashboard', title: '', theme: 'auto', glass: false, nav_position: 'bottom',
+      type: 'custom:auto-dashboard', title: '', theme: 'auto', look: 'harmony', glass: false, nav_position: 'bottom',
       areas: [], floors: ['og'], hide_domains: [],
       users: { u1: { areas: [], access: 'full' }, default: { access: 'no_critical' } },
     })).toEqual({
@@ -14,8 +14,8 @@ describe('cleanConfig', () => {
   })
 
   it('keeps non-default choices', () => {
-    expect(cleanConfig({ type: 'custom:auto-dashboard', theme: 'dark', glass: true, nav_position: 'left' }))
-      .toEqual({ type: 'custom:auto-dashboard', theme: 'dark', glass: true, nav_position: 'left' })
+    expect(cleanConfig({ type: 'custom:auto-dashboard', theme: 'dark', look: 'paper', glass: true, nav_position: 'left' }))
+      .toEqual({ type: 'custom:auto-dashboard', theme: 'dark', look: 'paper', glass: true, nav_position: 'left' })
   })
 
   it('keeps a page with only a picture, drops empty pages', () => {

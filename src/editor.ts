@@ -24,7 +24,7 @@ import { house, houseStyles, type RoomMark } from './editor-house'
 import { t, type Key } from './i18n'
 import { accessOf, ruleFor } from './access'
 import { currentDashboard, dashboardTitle, loadPersonal, personalAllowed, savePersonal, type PersonalSettings } from './personal'
-import type { Access, ApplianceConfig, PopupRule, AreaRegistryEntry, FaceConfig, FloorRegistryEntry, FaceStyle, HomeAssistant, NavPosition, OwnCardsPage, PagePath, StatusChip, StrategyConfig, ThemeMode, UserRule } from './types'
+import type { Access, ApplianceConfig, PopupRule, AreaRegistryEntry, FaceConfig, FloorRegistryEntry, FaceStyle, HomeAssistant, LookStyle, NavPosition, OwnCardsPage, PagePath, StatusChip, StrategyConfig, ThemeMode, UserRule } from './types'
 import { scrollRow } from './scroll-row'
 
 interface HaUser {
@@ -885,6 +885,9 @@ export class AdStrategyEditor extends LitElement {
           ${this.field(this.l('ed.theme'), this.seg<ThemeMode>(
             [['auto', 'ed.theme_auto'], ['dark', 'ed.theme_dark'], ['light', 'ed.theme_light']],
             c.theme ?? 'auto', theme => this.change({ theme })))}${this.ownNote(['theme'])}
+          ${this.field(this.l('ed.style'), this.seg<LookStyle>(
+            [['harmony', 'ed.style_harmony'], ['paper', 'ed.style_paper']],
+            c.look ?? 'harmony', look => this.change({ look })), this.l('ed.style_hint'))}${this.ownNote(['look'])}
           ${this.field(this.l('ed.primary'), this.colorPicker(c.primary_color), this.l('ed.primary_hint'))}${this.ownNote(['primary_color'])}
           ${isHexColor(c.primary_color) ? this.toggle(this.l('ed.ha_colors'), c.ha_colors !== false, ha_colors => this.change({ ha_colors })) : nothing}
           ${this.toggle(this.l('ed.glass'), !!c.glass, glass => this.change({ glass }))}${this.ownNote(['glass'])}

@@ -111,11 +111,11 @@ export class AdRoomIndex extends BaseCard<RoomIndexConfig> {
     /* Narrow: the rooms as chips in a row above them, staying in view too */
     :host(:not([wide])) .index {
       flex-direction: row; align-items: center; gap: 6px; padding: 6px; max-height: none; overflow-x: auto; overflow-y: hidden;
-      scrollbar-width: none; border-radius: 999px;
+      scrollbar-width: none; border-radius: var(--ad-pill, 999px);
     }
     :host(:not([wide])) .index::-webkit-scrollbar { display: none; }
     :host(:not([wide])) .floor { display: none; }
-    :host(:not([wide])) .item { flex: none; padding: 6px 12px; border-radius: 999px; background: rgba(var(--ad-on-surface), 0.07); }
+    :host(:not([wide])) .item { flex: none; padding: 6px 12px; border-radius: var(--ad-pill, 999px); background: rgba(var(--ad-on-surface), 0.07); }
     :host(:not([wide])) .item ha-icon { display: none; }
     :host(:not([wide])) .item[aria-current=true] { background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); }
     :host(:not([wide])) .item[aria-current=true] .badge { color: inherit; opacity: 0.8; }

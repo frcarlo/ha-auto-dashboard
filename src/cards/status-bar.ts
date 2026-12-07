@@ -184,7 +184,7 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     .chips::-webkit-scrollbar { display: none; }
     .chip {
       all: unset; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-      padding: 7px 12px 7px 9px; border-radius: 999px; background: var(--ad-surface); box-shadow: var(--ad-shadow);
+      padding: 7px 12px 7px 9px; border-radius: var(--ad-pill, 999px); background: var(--ad-surface); box-shadow: var(--ad-shadow);
       font-size: var(--ad-fs-s); transition: background 0.2s ease;
     }
     :host([glass]) .chip { background: var(--ad-glass-bg); backdrop-filter: var(--ad-glass-blur); -webkit-backdrop-filter: var(--ad-glass-blur); }

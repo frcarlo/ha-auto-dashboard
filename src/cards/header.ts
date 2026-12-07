@@ -45,7 +45,7 @@ export class AdHeader extends BaseCard<HeaderConfig> {
     .gear ha-icon { --mdc-icon-size: 20px; }
     .action {
       all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; cursor: pointer;
-      border-radius: 999px; background: var(--ad-surface); box-shadow: var(--ad-shadow); font-size: var(--ad-fs-s);
+      border-radius: var(--ad-pill, 999px); background: var(--ad-surface); box-shadow: var(--ad-shadow); font-size: var(--ad-fs-s);
     }
     .action ha-icon { --mdc-icon-size: 17px; opacity: var(--ad-o2); }
     .action:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }

@@ -24,10 +24,10 @@ export class AdPrinters extends BaseCard<PrintersConfig> {
     .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .name { font-size: var(--ad-fs-s); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: var(--ad-fs-xs); opacity: var(--ad-o3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .state { font-size: var(--ad-fs-xs); padding: 3px 8px; border-radius: 999px; background: rgba(var(--ad-on-surface), 0.07); white-space: nowrap; }
+    .state { font-size: var(--ad-fs-xs); padding: 3px 8px; border-radius: var(--ad-pill, 999px); background: rgba(var(--ad-on-surface), 0.07); white-space: nowrap; }
     .state.busy { background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
     .problems { display: flex; flex-wrap: wrap; gap: 6px; }
-    .problem { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: var(--ad-fs-xs); font-weight: 600; padding: 4px 9px; border-radius: 999px;
+    .problem { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: var(--ad-fs-xs); font-weight: 600; padding: 4px 9px; border-radius: var(--ad-pill, 999px);
       color: rgb(var(--ad-error)); background: rgba(var(--ad-error), 0.12); }
     .problem ha-icon { --mdc-icon-size: 14px; }
 
