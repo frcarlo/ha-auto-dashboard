@@ -1,6 +1,6 @@
 // Versatile Thermostat (HACS integration versatile_thermostat): a climate entity that regulates other thermostats,
 // valves or switches. Its own attributes carry the presets, the regulation and the window state; only the
-// "follow underlying temp change" switch is an entity of its own on the same device.
+// follow switch ("follow underlying temp change", since version 12 from a plugin) is an entity of its own on the same device.
 import type { HassEntity, HomeAssistant } from './types'
 import { isOrphaned } from './model'
 
@@ -22,9 +22,15 @@ export interface Vtherm {
   /** Only when a window sensor or the automatic window detection is set up */
   window?: 'open' | 'closed'
   safety: boolean
-  /** switch.*_follow_underlying_temp_change: a target set on the thermostat beneath is taken over */
+  /** switch.*_follow_underlying_temp_change or *_follow_device_changes: a target set on the thermostat beneath is taken over */
   follow?: string
 }
+
+/**
+ * The follow switch: VTherm's own up to version 11, the plugin vtherm_follow_device_changes' since 12, which keeps
+ * the old entity id when it takes an installation over and names new ones after its own key
+ */
+const FOLLOW = new Set(['follow_underlying_temp_change', 'follow_device_changes'])
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
@@ -47,7 +53,7 @@ export function vthermOf(hass: HomeAssistant, climate: HassEntity): Vtherm | und
   const hasWindow = !!(a.is_window_configured || a.is_window_auto_configured)
   const follow = device
     ? Object.values(hass.entities).find(e => e.device_id === device && e.entity_id.startsWith('switch.') && !isOrphaned(hass, e.entity_id) &&
-        (e.translation_key === 'follow_underlying_temp_change' || e.entity_id.endsWith('follow_underlying_temp_change')))?.entity_id
+        (FOLLOW.has(e.translation_key ?? '') || [...FOLLOW].some(key => e.entity_id.endsWith(key))))?.entity_id
     : undefined
   return {
     device,

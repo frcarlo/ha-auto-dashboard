@@ -56,6 +56,14 @@ describe('Versatile Thermostat', () => {
     expect(vthermOf(hass, vt)?.valve).toBeUndefined()
   })
 
+  it('finds the follow switch of the plugin that provides it since version 12', () => {
+    const plugin = hassWith({
+      'climate.vthermostat_bad': { entity_id: 'climate.vthermostat_bad', device_id: 'd3', platform: 'versatile_thermostat' },
+      'switch.vthermostat_bad_follow_device_changes': { entity_id: 'switch.vthermostat_bad_follow_device_changes', device_id: 'd3', platform: 'vtherm_follow_device_changes', translation_key: 'follow_device_changes' },
+    })
+    expect(vthermOf(plugin, climate('climate.vthermostat_bad', vtAttrs))?.follow).toBe('switch.vthermostat_bad_follow_device_changes')
+  })
+
   it('leaves out a follow switch the integration no longer provides', () => {
     const orphaned = {
       ...hass,
