@@ -446,6 +446,9 @@ const deviceDefs: DeviceDef[] = [
       ['sensor.geschirrspuler_salz_fast_leer', 'present', { friendly_name: 'Geschirrspüler Salz fast leer', ...ENUM(['confirmed', 'off', 'present']) }],
       ['sensor.geschirrspuler_klarspuler_fast_leer', 'off', { friendly_name: 'Geschirrspüler Klarspüler fast leer', ...ENUM(['confirmed', 'off', 'present']) }],
       ['switch.geschirrspuler_intensivzone', 'off', { friendly_name: 'Geschirrspüler Intensivzone' }],
+      ['switch.geschirrspuler_halbe_beladung', 'off', { friendly_name: 'Geschirrspüler Halbe Beladung' }],
+      ['switch.geschirrspuler_kindersicherung', 'on', { friendly_name: 'Geschirrspüler Kindersicherung' }],
+      ['button.geschirrspuler_programm_stoppen', 'unknown', { friendly_name: 'Geschirrspüler Programm stoppen' }],
     ],
   },
   {
@@ -457,6 +460,8 @@ const deviceDefs: DeviceDef[] = [
       ['sensor.waschmaschine_leistung', '0.4', { friendly_name: 'Waschmaschine Leistung', device_class: 'power', unit_of_measurement: 'W' }],
       ['sensor.waschmaschine_energie_des_letzten_zyklus', '0.84', { friendly_name: 'Waschmaschine Energie des letzten Zyklus', device_class: 'energy', unit_of_measurement: 'kWh' }],
       ['sensor.waschmaschine_energie_gesamt', '91.1', { friendly_name: 'Waschmaschine Energie gesamt', device_class: 'energy', state_class: 'total_increasing', unit_of_measurement: 'kWh' }],
+      ['button.waschmaschine_zyklus_anhalten', 'unknown', { friendly_name: 'Waschmaschine Zyklus anhalten' }],
+      ['button.waschmaschine_zyklus_fortsetzen', 'unknown', { friendly_name: 'Waschmaschine Zyklus fortsetzen' }],
     ],
   },
   // Only a smart plug: the dashboard gets it from `appliances:` in the harness config
@@ -465,6 +470,30 @@ const deviceDefs: DeviceDef[] = [
       ['switch.trockner', 'on', { friendly_name: 'Trockner', device_class: 'outlet' }],
       ['sensor.trockner_leistung', '820', { friendly_name: 'Trockner Leistung', device_class: 'power', unit_of_measurement: 'W' }],
       ['sensor.trockner_energie', '597600', { friendly_name: 'Trockner Energie', device_class: 'energy', state_class: 'total_increasing', unit_of_measurement: 'Wh' }],
+    ],
+  },
+  // A coffee machine and a robot vacuum: many settings each, so each becomes one device card on its room page
+  {
+    id: 'dev-kaffee', name: 'Kaffeemaschine', model: 'EQ.700', area: 'kuche', platform: 'home_connect', entities: [
+      ['switch.kaffeemaschine_power', 'on', { friendly_name: 'Kaffeemaschine Power', icon: 'mdi:coffee-maker-outline' }],
+      ['select.kaffeemaschine_getrank', 'Cappuccino', { friendly_name: 'Kaffeemaschine Getränk', options: ['Espresso', 'Kaffee', 'Cappuccino', 'Latte'] }],
+      ['select.kaffeemaschine_starke', 'Stark', { friendly_name: 'Kaffeemaschine Stärke', options: ['Sehr mild', 'Mild', 'Normal', 'Stark', 'Sehr stark', 'Doppelt'] }],
+      ['number.kaffeemaschine_menge', '180', { friendly_name: 'Kaffeemaschine Menge', min: 40, max: 400, step: 10, unit_of_measurement: 'ml', mode: 'slider' }],
+      ['button.kaffeemaschine_spulen', 'unknown', { friendly_name: 'Kaffeemaschine Spülen' }],
+      ['sensor.kaffeemaschine_wasser', '62', { friendly_name: 'Kaffeemaschine Wasser', unit_of_measurement: '%' }],
+      ['sensor.kaffeemaschine_bezuge', '7', { friendly_name: 'Kaffeemaschine Bezüge heute', unit_of_measurement: 'Tassen' }],
+      ['binary_sensor.kaffeemaschine_schale', 'off', { friendly_name: 'Kaffeemaschine Tropfschale voll', device_class: 'problem' }],
+    ],
+  },
+  {
+    id: 'dev-sauger', name: 'Saugroboter', model: 'S8 Pro', area: 'flur', platform: 'roborock', entities: [
+      ['vacuum.saugroboter', 'docked', { friendly_name: 'Saugroboter', supported_features: 14204 }],
+      ['select.saugroboter_saugstarke', 'balanced', { friendly_name: 'Saugroboter Saugstärke', options: ['quiet', 'balanced', 'turbo', 'max'] }],
+      ['select.saugroboter_wischen', 'standard', { friendly_name: 'Saugroboter Wischen', options: ['off', 'low', 'standard', 'intense', 'deep'] }],
+      ['button.saugroboter_lokalisieren', 'unknown', { friendly_name: 'Saugroboter Finden' }],
+      ['sensor.saugroboter_akku', '87', { friendly_name: 'Saugroboter Akku', unit_of_measurement: '%', device_class: 'battery' }],
+      ['sensor.saugroboter_flache', '42', { friendly_name: 'Saugroboter Fläche', unit_of_measurement: 'm²' }],
+      ['sensor.saugroboter_dauer', '38', { friendly_name: 'Saugroboter Dauer', unit_of_measurement: 'min', device_class: 'duration' }],
     ],
   },
   // PS5-MQTT: the console's power, and what the PSN account on it plays
@@ -710,7 +739,7 @@ export function createHass(dark: boolean): HomeAssistant {
     entities,
     devices,
     areas: {
-      wohnzimmer: { area_id: 'wohnzimmer', name: 'Wohnzimmer', icon: 'mdi:sofa', floor_id: 'eg', temperature_entity_id: 'sensor.wohnzimmer_temperatur', humidity_entity_id: 'sensor.wohnzimmer_luftfeuchte' },
+      wohnzimmer: { area_id: 'wohnzimmer', name: 'Wohnzimmer', icon: 'mdi:sofa', floor_id: 'eg', picture: still('#57534e', '#292524', '<rect x="60" y="230" width="380" height="110" rx="18" fill="#a8a29e"/><rect x="80" y="200" width="120" height="50" rx="14" fill="#d6d3d1"/><rect x="470" y="70" width="120" height="170" fill="#bae6fd" opacity=".7"/><circle cx="530" cy="300" r="34" fill="#a16207"/>'), temperature_entity_id: 'sensor.wohnzimmer_temperatur', humidity_entity_id: 'sensor.wohnzimmer_luftfeuchte' },
       // Stand-in for an uploaded area picture
       kuche: { area_id: 'kuche', name: 'Küche', icon: 'mdi:countertop', floor_id: 'eg', picture: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient></defs><rect width="800" height="300" fill="url(#g)"/><circle cx="620" cy="90" r="60" fill="#fde68a" opacity=".6"/></svg>')}` },
       esszimmer: { area_id: 'esszimmer', name: 'Esszimmer', icon: 'mdi:table-chair', floor_id: 'eg' },
@@ -919,6 +948,9 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
     if (service === 'turn_on') state = domain === 'scene' ? new Date().toISOString() : 'on'
     if (service === 'press') state = new Date().toISOString()
     if (service === 'turn_off') state = 'off'
+    if (service === 'select_option') state = String(data.option)
+    if (service === 'set_value') state = String(data.value)
+    if (domain === 'vacuum') state = ({ start: 'cleaning', pause: 'paused', return_to_base: 'returning' } as Record<string, string>)[service] ?? state
     // A timer runs from its duration, or from what was left when it was paused
     if (domain === 'timer') {
       const hms = (v: unknown) => String(v ?? '0:00:00').split(':').reduce((sum, n) => sum * 60 + Number(n), 0) * 1000

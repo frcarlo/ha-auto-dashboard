@@ -181,6 +181,15 @@ const DOMAIN_ICONS: Record<string, [string, string]> = {
   update: ['mdi:package-up', 'mdi:package-check'],
   vacuum: ['mdi:robot-vacuum', 'mdi:robot-vacuum-off'],
   weather: ['mdi:weather-partly-cloudy', 'mdi:weather-partly-cloudy'],
+  select: ['mdi:format-list-bulleted', 'mdi:format-list-bulleted'],
+  input_select: ['mdi:format-list-bulleted', 'mdi:format-list-bulleted'],
+  number: ['mdi:tune-variant', 'mdi:tune-variant'],
+  input_number: ['mdi:tune-variant', 'mdi:tune-variant'],
+  text: ['mdi:form-textbox', 'mdi:form-textbox'],
+  time: ['mdi:clock-outline', 'mdi:clock-outline'],
+  valve: ['mdi:valve-open', 'mdi:valve-closed'],
+  lawn_mower: ['mdi:robot-mower', 'mdi:robot-mower-outline'],
+  water_heater: ['mdi:water-boiler', 'mdi:water-boiler-off'],
 }
 
 const ALERT_CLASSES = ['battery', 'problem', 'safety', 'smoke', 'moisture', 'gas', 'heat', 'tamper']

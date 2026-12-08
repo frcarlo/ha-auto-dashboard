@@ -2,12 +2,13 @@
 // HA keeps them per user on the server (frontend user data), which every user may write, admin or not,
 // so a wall tablet's user sets them on the tablet and they survive a cleared cache or a new device.
 import { cleanPages } from './config'
-import type { FaceConfig, HomeAssistant, LookStyle, NavPosition, PagePath, StrategyConfig, ThemeMode, UserRule } from './types'
+import type { FaceConfig, HomeAssistant, LookStyle, NavPosition, PagePath, RoomSettings, StrategyConfig, ThemeMode, UserRule } from './types'
 
 export interface PersonalSettings {
   theme?: ThemeMode
   look?: LookStyle
   glass?: boolean
+  room_pictures?: boolean
   primary_color?: string
   nav_position?: NavPosition
   /** The floors on Home as tabs, one at a time */
@@ -24,6 +25,8 @@ export interface PersonalSettings {
   favorites?: string[]
   /** This user's own cards on Home and the pages, after the dashboard's */
   pages?: StrategyConfig['pages']
+  /** This user's order of the groups and tiles on room pages, by area, set with "Arrange" on the page */
+  room_order?: Record<string, Pick<RoomSettings, 'order' | 'group_order'>>
 }
 
 /** The dashboard open in this browser, by its url path */
@@ -62,9 +65,19 @@ export function withPersonal(config: StrategyConfig, personal?: PersonalSettings
   const pick = <K extends keyof PersonalSettings>(key: K) => (personal[key] !== undefined ? { [key]: personal[key] } : {})
   return {
     ...config,
-    ...pick('theme'), ...pick('look'), ...pick('glass'), ...pick('primary_color'), ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
+    ...pick('theme'), ...pick('look'), ...pick('glass'), ...pick('room_pictures'), ...pick('primary_color'), ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
     ...(personal.pages ? { pages: mergePages(config.pages, personal.pages) } : {}),
+    ...(personal.room_order ? { rooms: withRoomOrder(config.rooms, personal.room_order) } : {}),
   }
+}
+
+/** The user's order on top of the room's own settings; what they hid and their own cards stay */
+function withRoomOrder(rooms: StrategyConfig['rooms'] = {}, order: NonNullable<PersonalSettings['room_order']>): StrategyConfig['rooms'] {
+  const out = { ...rooms }
+  for (const [area, own] of Object.entries(order)) {
+    out[area] = { ...rooms[area], ...(own.order ? { order: own.order } : {}), ...(own.group_order ? { group_order: own.group_order } : {}) }
+  }
+  return out
 }
 
 /** The dashboard's own cards, then the user's, page by page and place by place */

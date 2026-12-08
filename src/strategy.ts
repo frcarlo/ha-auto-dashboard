@@ -9,6 +9,7 @@ import {
 import { domainOf, entityName, shortName } from './presentation'
 import { weatherEntity, weatherSensors } from './weather'
 import { applianceEntities, doublePower, findAppliances, findTvs } from './appliances'
+import { deviceSettings, findDeviceCards } from './devices'
 import { findCameras } from './cameras'
 import { findSchools, schoolIds, type School } from './school'
 import { co2Sensors, findEventSources, humiditySensors, windowContacts, windowHeatRooms } from './events'
@@ -23,7 +24,7 @@ import type { NavItem } from './cards/nav-bar'
 import type { SearchSettings } from './search'
 import type { GoodNightSettings } from './good-night'
 import type { FaceSettings } from './cards/face'
-import type { AreaRegistryEntry, CardSlot, HassEntity, HomeAssistant, OwnCardsPage, PagePath, StrategyConfig } from './types'
+import type { AreaRegistryEntry, CardSlot, GroupKey, HassEntity, HomeAssistant, OwnCardsPage, PagePath, StrategyConfig } from './types'
 import { peopleCalendars } from './calendar'
 
 type Card = Record<string, unknown>
@@ -155,14 +156,30 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const tvs = findTvs(hass, hide, areaIds)
   // Pupils with a WebUntis timetable: a card on Home and in their room, their many sensors in it instead of as tiles
   const schools = findSchools(hass, hide, areaIds)
+  // An appliance's switches and buttons (intensive zone, half load, pause) go into the window its card opens
+  const applianceSettings = new Map(appliances.map(a => {
+    const device = hass.entities[a.status]?.device_id
+    const settings = device ? deviceSettings(hass, device, a.area ?? '', all) : undefined
+    // Readings the card shows already (state, progress, door, salt) stay off the window
+    const shown = new Set(applianceEntities(hass, a))
+    return [a, settings && { ...settings, entities: settings.entities.filter(id => !shown.has(id) || !/^(binary_)?sensor\./.test(id)) }] as const
+  }))
   const claimed = new Set([
     ...schoolIds(schools),
+    // Only its settings leave the page; its readings stay where they were (its power under Sensors)
+    ...[...applianceSettings.values()].flatMap(s => s?.entities.filter(id => !/^(binary_)?sensor\./.test(id)) ?? []),
     ...appliances.flatMap(a => applianceEntities(hass, a)),
     ...[...sockets.values()].flatMap(s => s.readings),
     ...tvs.flatMap(tv => [tv.entity, ...(tv.remote ? [tv.remote] : []), ...tv.others]),
   ])
+  // Devices another card shows already get no device card for their leftovers
+  const claimedDevices = new Set([...claimed].map(id => hass.entities[id]?.device_id).filter((id): id is string => !!id))
   const applianceCard = (appliance: (typeof appliances)[number], home = false): Card =>
-    ({ type: 'custom:ad-appliance', appliance, ...(home ? { only_active: true } : {}), ...look })
+    ({
+      type: 'custom:ad-appliance', appliance, ...(home ? { only_active: true } : {}),
+      ...(applianceSettings.get(appliance) ? { settings: applianceSettings.get(appliance), ...(appliance.area ? { area_name: hass.areas[appliance.area]?.name } : {}) } : {}),
+      ...look,
+    })
   const outdoor = config.outdoor_areas ?? []
   const indoor = areas.filter(a => !outdoor.includes(a.area_id))
   // Pages hidden on the dashboard go for everyone, a rule's on top of them for that user
@@ -403,7 +420,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     type: 'custom:ad-school', school, ...(full ? { full: true } : school.area ? { path: areaPath(school.area) } : {}), ...look,
   })
   const roomCard = (area: (typeof areas)[number]): Card =>
-    ({ type: 'custom:ad-room-card', area: area.area_id, path: areaPath(area.area_id), ...hideOpts, ...look })
+    ({ type: 'custom:ad-room-card', area: area.area_id, path: areaPath(area.area_id), ...(config.room_pictures === false ? { pictures: false } : {}), ...hideOpts, ...look })
   // On Home the favorites in the user's order: devices as tiles, rooms as room cards
   const homeFavorites = (config.favorites ?? []).flatMap((id): Card[] => {
     if (isRoomFavorite(id)) {
@@ -413,13 +430,25 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     const entity = favorites.find(e => e.entity_id === id)
     return entity ? [tile(entity)] : []
   })
+  // A room's devices with a card of their own, and its groups of tiles in the order the room's settings give
+  const roomParts = (area: (typeof areas)[number]) => {
+    const free = areaEntities(hass, area.area_id, hide).filter(e => !claimed.has(e.entity_id))
+    // Devices with many settings as one card each; their entities leave the groups
+    const devices = config.device_cards === false ? [] : findDeviceCards(hass, area.area_id, free, claimedDevices)
+    const inDevice = new Set(devices.flatMap(d => d.entities))
+    return { devices, groups: arrangeRoom(groupEntities(free.filter(e => !inDevice.has(e.entity_id))), config.rooms?.[area.area_id]) }
+  }
+  // What "Arrange" on the room page moves: the groups with their tiles, as the page shows them
+  const arranged = (area: (typeof areas)[number]) =>
+    roomParts(area).groups.map(([key, entities]): [GroupKey, string[]] => [key, entities.map(e => e.entity_id)])
   const roomSections = (area: (typeof areas)[number]): Section[] => {
     const room = config.rooms?.[area.area_id] ?? {}
     // Own cards are plain Lovelace configs, passed through untouched
     const own = (slot: CardSlot) => room.cards?.[slot] ?? []
     // The TV leads the room's media, before the speakers; a room with a TV and nothing else to play gets the group for it
     const tvCards: Card[] = tvs.filter(tv => tv.area === area.area_id).map(tv => ({ type: 'custom:ad-tv', tv, apps: tvApps(config.tv_apps), ...look }))
-    const groups = arrangeRoom(groupEntities(areaEntities(hass, area.area_id, hide).filter(e => !claimed.has(e.entity_id))), room)
+    const { devices, groups } = roomParts(area)
+    const ownAppliances = appliances.filter(a => a.area === area.area_id)
     if (tvCards.length && !groups.some(([key]) => key === 'media') && !room.hide_groups?.includes('media')) {
       const at = groups.findIndex(([key]) => GROUP_ORDER.indexOf(key) > GROUP_ORDER.indexOf('media'))
       groups.splice(at < 0 ? groups.length : at, 0, ['media', []])
@@ -433,11 +462,12 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         cards: [{ type: 'custom:ad-group-heading', title: t(hass, 'timetable'), entities: [], ...look }, schoolCard(s, true)],
       })),
       ...cameraInfos.filter(c => c.area === area.area_id).map((c): Section => ({ type: 'grid', cards: [cameraCard(hass.states[c.entity]!, area.name, c.name)] })),
-      ...(appliances.some(a => a.area === area.area_id) ? [{
+      ...(ownAppliances.length || devices.length ? [{
         type: 'grid' as const,
         cards: [
           { type: 'custom:ad-group-heading', title: t(hass, 'appliances'), entities: [], ...look },
-          ...appliances.filter(a => a.area === area.area_id).map(a => applianceCard(a)),
+          ...ownAppliances.map(a => applianceCard(a)),
+          ...devices.map(device => ({ type: 'custom:ad-device', device, area_name: area.name, ...look })),
         ],
       }] : []),
       ...groups.map(([key, entities]): Section => ({
@@ -580,7 +610,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     fullWidth([{
       type: 'custom:ad-settings', dashboard: dashboardPath(), ...look,
       base: {
-        theme: baseConfig.theme ?? 'auto', look: baseConfig.look ?? 'harmony', glass: !!baseConfig.glass, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
+        theme: baseConfig.theme ?? 'auto', look: baseConfig.look ?? 'harmony', glass: !!baseConfig.glass, room_pictures: baseConfig.room_pictures !== false, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
         nav_position: baseConfig.nav_position ?? 'bottom', face: faceFor(baseConfig, rule) ?? false, favorites: baseConfig.favorites ?? [],
         floor_tabs: !!baseConfig.floor_tabs, page_floors: baseConfig.page_floors !== false, ...(baseConfig.floor_start ? { floor_start: baseConfig.floor_start } : {}),
       },
@@ -644,7 +674,10 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       max_columns: MAX_COLUMNS,
       sections: withNav([
         fullWidth([
-          { type: 'custom:ad-room-header', area: area.area_id, ...hideOpts, ...look },
+          {
+            type: 'custom:ad-room-header', area: area.area_id, ...hideOpts, ...look,
+            ...(allowPersonal ? { arrange: { dashboard: dashboardPath(), groups: arranged(area) } } : {}),
+          },
           // The home page's chips, counted for this room only
           {
             type: 'custom:ad-status-bar', ...hideOpts, areas: [area.area_id], people: false, presence: true, ...look, ...chipOpts, ...roomEvents(area.area_id),

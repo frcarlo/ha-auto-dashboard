@@ -72,6 +72,26 @@ describe('own settings', () => {
     expect(views.map(v => v.path)).not.toContain('settings')
     const home = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
     expect(home.find(c => c.type === 'custom:ad-header')).not.toHaveProperty('settings')
+    // Nor "Arrange" on the room pages
+    const room = views.find(v => v.path === 'area-wohnzimmer')!
+    const header = (room.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-header')!
+    expect(header.arrange).toBeUndefined()
+  })
+
+  it('put a room in the order the user arranged, over the room settings, keeping what they hide', async () => {
+    const config = { ...base, rooms: { wohnzimmer: { hide_groups: ['sensor' as const], order: ['light.wohnzimmer_stehlampe'] } } }
+    const own = { room_order: { wohnzimmer: { group_order: ['light' as const, 'scene' as const], order: ['light.wohnzimmer_decke', 'light.wohnzimmer_stehlampe'] } } }
+    expect(withPersonal(config, own).rooms!.wohnzimmer).toEqual({ hide_groups: ['sensor'], ...own.room_order.wohnzimmer })
+    const { views } = await generateDashboard(config, hassWith(own))
+    const room = views.find(v => v.path === 'area-wohnzimmer')!
+    const cards = (room.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
+    const headings = cards.filter(c => c.type === 'custom:ad-group-heading').map(c => c.title)
+    expect(headings.slice(0, 2)).toEqual(['Licht', 'Szenen'])
+    expect(headings).not.toContain('Sensoren')
+    expect(cards.filter(c => c.type === 'custom:ad-tile' && c.entity.startsWith('light.')).map(c => c.entity)).toEqual(['light.wohnzimmer_decke', 'light.wohnzimmer_stehlampe'])
+    // "Arrange" starts from the page as it is now
+    const header = cards.find(c => c.type === 'custom:ad-room-header')!
+    expect(header.arrange.groups.map(([key]: [string]) => key).slice(0, 2)).toEqual(['light', 'scene'])
   })
 })
 

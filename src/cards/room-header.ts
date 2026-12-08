@@ -10,12 +10,15 @@ import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
 import type { HassEntity } from '../types'
 import { scrollRow } from '../scroll-row'
+import type { ArrangeGroups } from './arrange'
 
 interface RoomHeaderConfig extends BaseConfig {
   area: string
   hide_domains?: string[]
   hide_labels?: string[]
   hide_entities?: string[]
+  /** The page's groups and tiles in their order, for "Arrange"; only for users who keep settings of their own */
+  arrange?: { dashboard: string; groups: ArrangeGroups }
 }
 
 const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
@@ -24,7 +27,9 @@ const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
 const SEND_DELAY = 700
 
 export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
-  static properties = { ...BaseCard.properties, pending: { state: true }, armed: { state: true } }
+  static properties = { ...BaseCard.properties, pending: { state: true }, armed: { state: true }, arranging: { state: true } }
+  /** The "Arrange" window is open */
+  arranging = false
   /** Quick tile waiting for a second tap before it switches sockets off */
   armed?: QuickKey
   private armTimer?: number
@@ -57,13 +62,14 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
     h1 { min-width: 0; margin: 0; font-size: var(--ad-fs-2xl); font-weight: 200; letter-spacing: -0.045em; line-height: 1; }
     .values { display: flex; gap: 16px; }
     /* Admins: the room's settings in HA, where its name, picture and temperature sensor are chosen */
+    .tools { margin-left: auto; align-self: center; display: flex; gap: 2px; }
+    .top.photo .tools { position: absolute; top: 10px; right: 10px; color: #fff; }
     .edit {
-      all: unset; margin-left: auto; align-self: center; display: inline-flex; align-items: center; justify-content: center; flex: none;
+      all: unset; align-self: center; display: inline-flex; align-items: center; justify-content: center; flex: none;
       width: 36px; height: 36px; border-radius: 18px; cursor: pointer; opacity: 0.55; transition: opacity 0.15s, background 0.15s;
     }
     .edit:hover, .edit:focus-visible { opacity: 1; background: rgba(var(--ad-on-surface), 0.08); }
     .edit:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
-    .top.photo .edit { position: absolute; top: 10px; right: 10px; color: #fff; }
     .top.photo .edit:hover { background: rgba(0, 0, 0, 0.3); }
     .edit ha-icon { --mdc-icon-size: 20px; }
     .value {
@@ -275,8 +281,12 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
         ${climate ? nothing : this.valueChip(summary.temperature, 'mdi:thermometer', 1)}
         ${this.valueChip(summary.humidity, 'mdi:water-percent', 0)}
       </div>
-      ${this.hass!.user?.is_admin ? html`<button class="edit" title=${t(this.hass, 'room.edit')} aria-label=${t(this.hass, 'room.edit')}
-        @click=${() => openHa(`/config/areas/area/${this.config!.area}`)}><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : nothing}`
+      ${this.config!.arrange || this.hass!.user?.is_admin ? html`<span class="tools">
+        ${this.config!.arrange?.groups.length ? html`<button class="edit" title=${t(this.hass, 'arr.open')} aria-label=${t(this.hass, 'arr.open')}
+          aria-haspopup="dialog" @click=${() => (this.arranging = true)}><ha-icon icon="mdi:cursor-move"></ha-icon></button>` : nothing}
+        ${this.hass!.user?.is_admin ? html`<button class="edit" title=${t(this.hass, 'room.edit')} aria-label=${t(this.hass, 'room.edit')}
+          @click=${() => openHa(`/config/areas/area/${this.config!.area}`)}><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : nothing}
+      </span>` : nothing}`
   }
 
   protected render() {
@@ -295,6 +305,8 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
         ${climate ? this.renderThermostat(climate) : nothing}
         ${quick.map(group => this.renderQuick(group.key, group.entities))}
       </div>` : nothing}
-    </div>`
+    </div>
+    ${this.config!.arrange ? html`<ad-arrange .hass=${this.hass} .config=${{ area: this.config!.area, ...this.config!.arrange }}
+      .open=${this.arranging} ?paper=${this.hasAttribute('paper')} @closed=${() => (this.arranging = false)}></ad-arrange>` : nothing}`
   }
 }

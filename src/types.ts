@@ -231,6 +231,10 @@ export interface PopupRule {
 
 export interface StrategyConfig extends Look {
   type: string
+  /** Room cards show the area's picture from HA behind them (default true) */
+  room_pictures?: boolean
+  /** Devices with many settings (coffee machine, robot vacuum) as one card on their room page (default true) */
+  device_cards?: boolean
   title?: string
   /** Only these areas (e.g. a dashboard for one room) */
   areas?: string[]

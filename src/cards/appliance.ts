@@ -11,11 +11,15 @@ import {
 import { entityName, shortName } from '../presentation'
 import { loadToday, todayFresh, todayOf } from '../meters'
 import { tokens } from '../styles/tokens'
+import type { DeviceCard } from '../devices'
 
 interface ApplianceCardConfig extends BaseConfig {
   appliance: Appliance
   /** Home: hidden while the appliance is idle */
   only_active?: boolean
+  /** Its switches and buttons (intensive zone, pause), opened in a window with a tap on the card */
+  settings?: DeviceCard
+  area_name?: string
 }
 
 /** The phase's color: amber while it works, green when done, red when it needs someone */
@@ -31,7 +35,8 @@ const SWEEP = 270
 const ARC = (2 * Math.PI * R * SWEEP) / 360
 
 export class AdAppliance extends BaseCard<ApplianceCardConfig> {
-  static properties = { ...BaseCard.properties, now: { state: true } }
+  static properties = { ...BaseCard.properties, now: { state: true }, settingsOpen: { state: true } }
+  settingsOpen = false
   now = Date.now()
   private timer?: number
 
@@ -78,6 +83,8 @@ export class AdAppliance extends BaseCard<ApplianceCardConfig> {
     .track span { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: rgb(var(--ad-warning)); width: var(--p); transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
     .times { display: flex; justify-content: space-between; font-size: var(--ad-fs-s); opacity: var(--ad-o3); font-variant-numeric: tabular-nums; }
 
+    .more { display: flex; align-items: center; gap: 4px; font-size: var(--ad-fs-s); opacity: var(--ad-o3); }
+    .more ha-icon { --mdc-icon-size: 16px; }
     .notes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--ad-fs-s); }
     .note { display: inline-flex; align-items: center; gap: 4px; color: rgb(var(--ad-warning)); }
     .note ha-icon { --mdc-icon-size: 14px; }
@@ -110,7 +117,8 @@ export class AdAppliance extends BaseCard<ApplianceCardConfig> {
 
   protected watched() {
     const a = this.config!.appliance
-    return [a.status, a.progress, a.end, a.remaining, a.program, a.phase, a.door, a.power, a.energy, ...(a.notices ?? [])].filter((id): id is string => !!id)
+    return [a.status, a.progress, a.end, a.remaining, a.program, a.phase, a.door, a.power, a.energy, ...(a.notices ?? []), ...(this.config!.settings?.entities ?? [])]
+      .filter((id): id is string => !!id)
   }
 
   protected updated() {
@@ -200,9 +208,13 @@ export class AdAppliance extends BaseCard<ApplianceCardConfig> {
     const notes = this.notes(a)
     const used = this.usedToday(a)
     const ring = progress !== undefined
-    return html`<div class="card ${COLOR[phase] ?? ''}" role="button" tabindex="0"
+    const settings = this.config!.settings
+    // With settings of its own a tap opens them, together with its readings; without, HA's dialog of its state
+    const open = () => (settings ? (this.settingsOpen = true) : this.moreInfo(a.status))
+    const count = settings?.entities.filter(id => !/^(binary_)?sensor\./.test(id)).length ?? 0
+    return html`<div class="card ${COLOR[phase] ?? ''}" role="button" tabindex="0" aria-haspopup=${settings ? 'dialog' : nothing}
       aria-label="${a.name}: ${t(hass, `appliance.${phase}` as Key)}"
-      @click=${() => this.moreInfo(a.status)} @keydown=${(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && this.moreInfo(a.status)}>
+      @click=${open} @keydown=${(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && open()}>
       <div class="head">
         <ha-icon icon=${applianceIcon(a.kind)}></ha-icon>
         <span class="title">${a.name}</span>
@@ -221,6 +233,10 @@ export class AdAppliance extends BaseCard<ApplianceCardConfig> {
         <div class="times"><span>${this.time(start)}</span><span>${this.time(end)}</span></div>
       </div>` : nothing}
       ${notes.length ? html`<div class="notes">${notes.map(n => html`<span class="note"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${n}</span>`)}</div>` : nothing}
-    </div>`
+      ${settings ? html`<span class="more">${t(hass, 'dev.n_settings', { n: count })}<ha-icon icon="mdi:chevron-right"></ha-icon></span>` : nothing}
+    </div>
+    ${settings ? html`<ad-device .hass=${hass} .open=${this.settingsOpen} ?paper=${this.hasAttribute('paper')} ?dark=${this.hasAttribute('dark')}
+      .config=${{ type: 'custom:ad-device', device: { ...settings, main: a.status }, area_name: this.config!.area_name, window_only: true, status: t(hass, `appliance.${phase}` as Key), look: this.config!.look, theme: this.config!.theme, access: this.config!.access }}
+      @closed=${() => (this.settingsOpen = false)}></ad-device>` : nothing}`
   }
 }

@@ -39,6 +39,16 @@ describe('generateDashboard', () => {
     expect(new Set(rooms).size).toBe(rooms.length)
   })
 
+  it('room cards show the area pictures unless room_pictures is off', async () => {
+    const roomCards = async (config: Record<string, unknown>) => {
+      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack).filter(c => c.type === 'custom:ad-room-card')
+    }
+    expect((await roomCards({})).every(c => c.pictures === undefined)).toBe(true)
+    const off = await roomCards({ room_pictures: false })
+    expect(off.length && off.every(c => c.pictures === false)).toBe(true)
+  })
+
   it('with floor_tabs puts the floors as tabs into one card across the page instead', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true }, createHass(true))
     const sections = views[0]!.sections as { column_span?: number; cards: Record<string, any>[] }[]
@@ -632,8 +642,24 @@ describe('appliances and TVs', () => {
     expect(kitchen.filter(c => c.type === 'custom:ad-appliance').map(c => c.appliance.name)).toEqual(['Geschirrspüler'])
     const tiles = kitchen.filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
     expect(tiles.some(id => id.startsWith('sensor.geschirrspuler') || id.startsWith('select.geschirrspuler'))).toBe(false)
-    // Its switches stay
-    expect(tiles).toContain('switch.geschirrspuler_intensivzone')
+    // Its switches and buttons move into the card's settings window
+    expect(tiles.some(id => id.includes('geschirrspuler'))).toBe(false)
+    const [dishwasher] = kitchen.filter(c => c.type === 'custom:ad-appliance')
+    expect(dishwasher!.area_name).toBe('Küche')
+    expect(dishwasher!.settings.device).toBe('dev-geschirrspuler')
+    expect(dishwasher!.settings.entities).toEqual(expect.arrayContaining([
+      'switch.geschirrspuler_intensivzone', 'switch.geschirrspuler_kindersicherung', 'button.geschirrspuler_programm_stoppen',
+    ]))
+  })
+
+  it('opens the washer buttons from its card, and leaves a plug-only dryer to its socket', async () => {
+    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }] }, createHass(true))
+    const cellar = cardsOf(views.find(v => v.path === 'area-waschkeller')!)
+    const byName = (name: string) => cellar.find(c => c.type === 'custom:ad-appliance' && c.appliance.name === name)!
+    expect(byName('Waschmaschine').settings.entities).toEqual(expect.arrayContaining(['button.waschmaschine_zyklus_anhalten', 'button.waschmaschine_zyklus_fortsetzen']))
+    expect(byName('Trockner').settings).toBeUndefined()
+    const tiles = cellar.filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
+    expect(tiles.some(id => id.startsWith('button.waschmaschine'))).toBe(false)
   })
 
   it('lists every appliance on Home, each showing only while it is busy', async () => {

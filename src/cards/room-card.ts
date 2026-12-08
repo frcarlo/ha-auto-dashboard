@@ -13,6 +13,8 @@ interface RoomCardConfig extends BaseConfig {
   hide_domains?: string[]
   hide_labels?: string[]
   hide_entities?: string[]
+  /** false: no area picture behind the card */
+  pictures?: boolean
 }
 
 export class AdRoomCard extends BaseCard<RoomCardConfig> {
@@ -50,6 +52,35 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     .temp-ctl { display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
     .temp-ctl .target { font-size: var(--ad-fs-s); font-weight: 500; }
     .temp-ctl .btn { width: 28px; height: 28px; }
+
+    /*
+     * The area's picture behind the card: dimmed and grey while the lights are off, darker still at night,
+     * in its own colors with a warm glow while a light is on. A veil from the bottom keeps the text readable.
+     */
+    .card.photo { --ad-on-surface: 255, 255, 255; color: #fff; background: #20201f; }
+    .photo .pic {
+      position: absolute; inset: 0; z-index: -1; pointer-events: none;
+      background: center / cover no-repeat var(--pic); filter: saturate(0.3) brightness(0.55); transition: filter 0.6s ease;
+    }
+    .photo.night .pic { filter: saturate(0.15) brightness(0.36); }
+    .photo.lit .pic { filter: saturate(1.1) brightness(1); }
+    .photo .pic::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.18) 58%, rgba(0, 0, 0, 0.32));
+    }
+    .photo.lit .pic::after {
+      background: radial-gradient(ellipse 120% 90% at 0% 0%, rgba(var(--ad-warning), 0.35), transparent 70%),
+        linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.12) 58%, rgba(0, 0, 0, 0.25));
+    }
+    .card.photo.lit { background: #20201f; }
+    .photo .room, .photo.lit .room { opacity: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+    .photo .temp { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+    /* Idle circles and chips as dark glass on the picture; the colored ones keep their color */
+    .photo :is(.dot:not(.primary, .warning, .info, .error, .success), .chip, .btn) {
+      background: rgba(0, 0, 0, 0.38); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff;
+    }
+    .photo .area-icon { opacity: 0.7; }
+    @media (prefers-reduced-motion: reduce) { .photo .pic { transition: none; } }
     /* Narrow cards (phones, 4-up rows) drop the ± column; the climate dot still opens more-info */
     @container (max-width: 170px) {
       .temp-ctl { display: none; }
@@ -67,7 +98,9 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
   }
 
   protected watched() {
-    return entityIndex(this.hass!, this.config!.hide_labels).byArea.get(this.config!.area) ?? []
+    const own = entityIndex(this.hass!, this.config!.hide_labels).byArea.get(this.config!.area) ?? []
+    // The picture darkens after sunset
+    return this.config!.pictures !== false && this.hass!.areas[this.config!.area]?.picture ? [...own, 'sun.sun'] : own
   }
 
   private get summary() {
@@ -117,11 +150,14 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     const climateOk = climate && !isUnavailable(climate) && target !== undefined
     const lightsOn = s.lights.filter(l => l.state === 'on').length
     const busy = s.lights.some(l => this.waiting(l.entity_id))
+    const picture = this.config!.pictures !== false ? area.picture : undefined
+    const night = this.hass!.states['sun.sun']?.state === 'below_horizon'
 
-    return html`<div class="card ${lit ? 'lit' : ''}" role="button" tabindex="0" aria-label=${area.name}
+    return html`<div class="card ${lit ? 'lit' : ''} ${picture ? 'photo' : ''} ${picture && night ? 'night' : ''}" role="button" tabindex="0" aria-label=${area.name}
       @pointerdown=${this.tap.down} @pointerup=${this.tap.up} @pointerleave=${this.tap.up}
       @click=${this.tap.click}
       @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && this.config!.path && this.navigate(this.config!.path)}>
+      ${picture ? html`<span class="pic" style=${`--pic: url("${picture.replace(/"/g, '%22')}")`}></span>` : nothing}
       <div class="main">
         <div class="dots">
           ${!s.lights.length && !climate && !s.status.length ? html`<ha-icon class="area-icon" icon=${area.icon ?? 'mdi:texture-box'}></ha-icon>` : nothing}
