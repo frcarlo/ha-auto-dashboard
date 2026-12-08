@@ -47,6 +47,15 @@ describe('Versatile Thermostat', () => {
     })
   })
 
+  it('reads how far it opens the valve when it drives the valve itself', () => {
+    const valve = climate('climate.e', { ...vtAttrs, regulated_target_temperature: null, valve_open_percent: 83 })
+    const nested = climate('climate.f', { ...vtAttrs, vtherm_over_climate_valve: { valve_regulation: { valve_open_percent: 0 } } })
+    expect(vthermOf(hass, valve)?.valve).toBe(83)
+    expect(vthermOf(hass, valve)?.regulated).toBeUndefined()
+    expect(vthermOf(hass, nested)?.valve).toBe(0)
+    expect(vthermOf(hass, vt)?.valve).toBeUndefined()
+  })
+
   it('leaves out a follow switch the integration no longer provides', () => {
     const orphaned = {
       ...hass,

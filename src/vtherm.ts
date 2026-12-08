@@ -15,6 +15,8 @@ export interface Vtherm {
   preset?: string
   /** What an over_climate VTherm sends to the thermostat beneath it to reach the target sooner */
   regulated?: number
+  /** How far it opens the valve, in %, when it drives the valve itself (over_valve, or direct valve control) */
+  valve?: number
   /** °/h, rising or falling */
   slope?: number
   /** Only when a window sensor or the automatic window detection is set up */
@@ -52,6 +54,7 @@ export function vthermOf(hass: HomeAssistant, climate: HassEntity): Vtherm | und
     presets,
     preset: a.preset_mode && a.preset_mode !== 'none' ? String(a.preset_mode) : undefined,
     regulated: a.is_over_climate ? num(a.regulated_target_temperature) : undefined,
+    valve: num(a.valve_open_percent) ?? num((a.vtherm_over_climate_valve as { valve_regulation?: { valve_open_percent?: unknown } } | undefined)?.valve_regulation?.valve_open_percent),
     slope: num(a.specific_states?.temperature_slope) ?? num(a.temperature_slope),
     window: hasWindow ? (windowState === 'on' || windowAuto === 'on' ? 'open' : 'closed') : undefined,
     safety: (a.safety_manager?.safety_state ?? a.safety_state) === 'on',

@@ -283,7 +283,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     </div>`
   }
 
-  /** What a Versatile Thermostat adds beneath the dial: window, regulation, trend and the follow switch */
+  /** What a Versatile Thermostat adds beneath the dial: window, regulation or valve opening, trend and the follow switch */
   private renderVtherm(climate: HassEntity, vt: Vtherm) {
     const follow = vt.follow ? this.hass!.states[vt.follow] : undefined
     const slope = vt.slope
@@ -302,6 +302,11 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
         <ha-icon icon="mdi:valve"></ha-icon>
         <span class="n">${t(this.hass, 'vt.regulated')}</span>
         <span class="v">${this.number(vt.regulated, Number.isInteger(vt.regulated) ? 0 : 1)}<small>°</small></span>
+      </button>` : nothing}
+      ${vt.valve !== undefined ? html`<button class="reading" title=${t(this.hass, 'vt.valve_hint')} @click=${() => this.moreInfo(climate.entity_id)}>
+        <ha-icon icon=${vt.valve > 0 ? 'mdi:valve-open' : 'mdi:valve-closed'}></ha-icon>
+        <span class="n">${t(this.hass, 'vt.valve')}</span>
+        <span class="v">${this.number(vt.valve, 0)}<small>%</small></span>
       </button>` : nothing}
       ${slope !== undefined ? html`<button class="reading" @click=${() => this.moreInfo(climate.entity_id)}>
         <ha-icon icon=${trendIcon}></ha-icon>
@@ -429,7 +434,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     const head = thermostats.length === 1 ? this.status(first, firstVt) : this.windowOpen() ? this.status(undefined) : undefined
     const plans = this.config!.schedules ?? []
     const vthermRows = thermostats.map(c => { const vt = vtherms.get(c.entity_id); return vt ? this.renderVtherm(c, vt) : nothing })
-    const hasVthermRows = [...vtherms.values()].some(vt => vt && (vt.window || vt.regulated !== undefined || vt.slope !== undefined || vt.follow))
+    const hasVthermRows = [...vtherms.values()].some(vt => vt && (vt.window || vt.regulated !== undefined || vt.valve !== undefined || vt.slope !== undefined || vt.follow))
     const hasDetails = readings.length > 0 || hasVthermRows
     if (this.config!.variant === 'row') return this.renderRow(area?.name, first, main, humidity, head, firstVt)
     const path = this.config!.path
