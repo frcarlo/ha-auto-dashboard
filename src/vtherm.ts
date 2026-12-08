@@ -2,6 +2,7 @@
 // valves or switches. Its own attributes carry the presets, the regulation and the window state; only the
 // "follow underlying temp change" switch is an entity of its own on the same device.
 import type { HassEntity, HomeAssistant } from './types'
+import { isOrphaned } from './model'
 
 export interface VthermPreset {
   mode: string
@@ -43,7 +44,7 @@ export function vthermOf(hass: HomeAssistant, climate: HassEntity): Vtherm | und
   const windowAuto = a.window_manager?.window_auto_state ?? a.window_auto_state
   const hasWindow = !!(a.is_window_configured || a.is_window_auto_configured)
   const follow = device
-    ? Object.values(hass.entities).find(e => e.device_id === device && e.entity_id.startsWith('switch.') &&
+    ? Object.values(hass.entities).find(e => e.device_id === device && e.entity_id.startsWith('switch.') && !isOrphaned(hass, e.entity_id) &&
         (e.translation_key === 'follow_underlying_temp_change' || e.entity_id.endsWith('follow_underlying_temp_change')))?.entity_id
     : undefined
   return {

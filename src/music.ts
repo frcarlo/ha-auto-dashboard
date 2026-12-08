@@ -51,7 +51,7 @@ export const SPOTIFY_BROWSER_PLATFORMS = ['sonos', 'cast']
 /** Speakers that can browse Spotify, reachable ones of the preferred platform first */
 export function findSpotifyBrowsers(hass: HomeAssistant): string[] {
   return Object.values(hass.entities)
-    .filter(e => domainOf(e.entity_id) === 'media_player' && SPOTIFY_BROWSER_PLATFORMS.includes(e.platform ?? '') && hass.states[e.entity_id])
+    .filter(e => domainOf(e.entity_id) === 'media_player' && SPOTIFY_BROWSER_PLATFORMS.includes(e.platform ?? '') && hass.states[e.entity_id] && !hass.states[e.entity_id]!.attributes.restored)
     .sort((a, b) => SPOTIFY_BROWSER_PLATFORMS.indexOf(a.platform!) - SPOTIFY_BROWSER_PLATFORMS.indexOf(b.platform!))
     .map(e => e.entity_id)
 }

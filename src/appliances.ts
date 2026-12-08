@@ -116,7 +116,7 @@ function byDevice(hass: HomeAssistant) {
   const devices = new Map<string, HassEntity[]>()
   for (const entry of Object.values(hass.entities)) {
     const state = entry.device_id ? hass.states[entry.entity_id] : undefined
-    if (!state) continue
+    if (!state || state.attributes.restored === true) continue
     const list = devices.get(entry.device_id!)
     if (list) list.push(state)
     else devices.set(entry.device_id!, [state])

@@ -327,7 +327,7 @@ Every user, including one without admin rights like a wall tablet's, opens the *
 
 **Hiding by label:** Entities with the label `ad_hide` never appear. `hide_labels` adds your own labels. The label counts on the entity, the device and the area: a device with the label disappears with all its entities, an area with all the devices in it. The label ID is under Settings → Areas, labels & zones → Labels; in the editor you just pick the labels.
 
-Hidden entities and diagnostic or configuration entities never appear anyway. An entity's area is its own or its device's.
+Hidden entities, diagnostic or configuration entities and entities their integration no longer provides (HA marks them "no longer provided" until you delete them) never appear anyway. An entity's area is its own or its device's.
 
 ## Development
 

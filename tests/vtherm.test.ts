@@ -47,6 +47,14 @@ describe('Versatile Thermostat', () => {
     })
   })
 
+  it('leaves out a follow switch the integration no longer provides', () => {
+    const orphaned = {
+      ...hass,
+      states: { 'switch.vthermostat_schlafzimmer_follow_underlying_temp_change': { entity_id: 'switch.vthermostat_schlafzimmer_follow_underlying_temp_change', state: 'unavailable', attributes: { restored: true }, last_changed: '' } },
+    } as unknown as HomeAssistant
+    expect(vthermOf(orphaned, vt)?.follow).toBeUndefined()
+  })
+
   it('reports an open window, the automatic detection too, and the safety mode', () => {
     const open = climate('climate.a', { ...vtAttrs, window_manager: { window_state: 'on' } })
     const auto = climate('climate.b', { ...vtAttrs, is_window_configured: false, is_window_auto_configured: true, window_manager: { window_state: 'off', window_auto_state: 'on' } })

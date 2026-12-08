@@ -63,6 +63,12 @@ describe('areaEntities', () => {
     expect(ids).not.toContain('sensor.wz_batt')
   })
 
+  it('drops entities their integration no longer provides', () => {
+    const hass = fakeHass()
+    hass.states['light.wz_decke'] = { ...hass.states['light.wz_decke']!, state: 'unavailable', attributes: { restored: true, friendly_name: 'Decke' } }
+    expect(areaEntities(hass, 'wohnzimmer').map(e => e.entity_id)).not.toContain('light.wz_decke')
+  })
+
   it('respects hide_domains', () => {
     const ids = areaEntities(fakeHass(), 'wohnzimmer', { domains: ['light'] }).map(e => e.entity_id)
     expect(ids).not.toContain('light.wz_decke')

@@ -173,7 +173,7 @@ export function entityIndex(hass: HomeAssistant, hideLabels: string[] = []): Ind
   // A wall tablet's or display's own buttons (reload page, next slide, close overlays) go with its screen
   const screens = new Set(Object.values(hass.entities).filter(e => isScreenLight(hass, e.entity_id)).map(e => e.device_id).filter(Boolean))
   const visible = (entry: { entity_id: string; hidden?: boolean; entity_category?: string | null }) =>
-    !entry.hidden && !entry.entity_category && !labelled(hass, entry.entity_id, labels)
+    !entry.hidden && !entry.entity_category && !labelled(hass, entry.entity_id, labels) && !isOrphaned(hass, entry.entity_id)
   // A speaker shows once: as Music Assistant's player, unless that one is hidden
   const { toMa } = speakerTwins(hass)
   for (const entry of Object.values(hass.entities)) {
@@ -497,6 +497,12 @@ export function homeStatus(entities: HassEntity[], batteries: HassEntity[] = [],
   return items.filter(item => item.entities.length)
 }
 
+/**
+ * An entity its integration no longer provides (after an update that dropped it): HA keeps the registry entry
+ * and restores it as unavailable with `restored: true` until someone deletes it. It shows nowhere.
+ */
+export const isOrphaned = (hass: HomeAssistant, entityId: string) => hass.states[entityId]?.attributes.restored === true
+
 export type QuickKey = 'light' | 'switch' | 'shading' | 'awning' | 'opening' | 'gate'
 
 const isDomain = (...domains: string[]) => (e: HassEntity) => domains.includes(domainOf(e.entity_id))
@@ -568,7 +574,7 @@ export function socketReadings(hass: HomeAssistant): Map<string, SocketReading> 
   }
   const out = new Map<string, SocketReading>()
   for (const ids of byDevice.values()) {
-    const states = ids.map(id => hass.states[id]).filter((e): e is HassEntity => !!e)
+    const states = ids.map(id => hass.states[id]).filter((e): e is HassEntity => !!e && e.attributes.restored !== true)
     const outlets = states.filter(e => isOutlet(e, hass))
     if (outlets.length !== 1) continue
     const sensors = states.filter(e => domainOf(e.entity_id) === 'sensor' && SOCKET_READINGS.includes(deviceClassOf(e) ?? ''))
