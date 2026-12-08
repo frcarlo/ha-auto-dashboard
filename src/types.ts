@@ -235,6 +235,8 @@ export interface StrategyConfig extends Look {
   room_pictures?: boolean
   /** Devices with many settings (coffee machine, robot vacuum) as one card on their room page (default true) */
   device_cards?: boolean
+  /** The house above the climate page's rooms: average, coldest and warmest room, rooms below target (default true) */
+  climate_overview?: boolean
   title?: string
   /** Only these areas (e.g. a dashboard for one room) */
   areas?: string[]

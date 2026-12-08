@@ -268,13 +268,15 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       counts: (e: HassEntity) => groupOf(e) === 'climate',
       // The rooms by floor in one card, as compact cards or a list: the thermostat, the room's humidity, the window
       roomsCard: (groups: { title?: string; rooms: { area: AreaRegistryEntry; entities: HassEntity[] }[] }[]): Card => ({
-        type: 'custom:ad-climate-rooms', ...look,
+        type: 'custom:ad-climate-rooms', ...look, ...(config.climate_overview === false ? { overview: false } : {}),
         groups: groups.map(g => ({
           ...(g.title ? { title: g.title } : {}),
           rooms: g.rooms.map(({ area, entities }) => ({
             area: area.area_id, path: areaPath(area.area_id), entities: entities.map(e => e.entity_id),
             ...(roomSchedules(area.area_id).length ? { schedules: roomSchedules(area.area_id) } : {}),
             ...(roomWindows(area.area_id).length ? { windows: roomWindows(area.area_id) } : {}),
+            // A garden or terrace stays out of the house's average
+            ...(outdoor.includes(area.area_id) || OUTSIDE.test(area.name) ? { outdoor: true } : {}),
           })),
         })),
       }),
