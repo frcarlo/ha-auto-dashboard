@@ -41,6 +41,11 @@ const defs: Def[] = [
   ['lock.eingangstur', 'locked', { friendly_name: 'Haustür', supported_features: 1 }, 'eingangstur'],
   ['binary_sensor.eingangstur_kontakt', 'off', { friendly_name: 'Haustür Kontakt', device_class: 'door' }, 'eingangstur'],
   ['binary_sensor.flur_bewegung', 'on', { friendly_name: 'Flur Bewegung', device_class: 'motion' }, 'flur'],
+  // Presence and motion in a few rooms, for who was where on the security page
+  ['binary_sensor.wohnzimmer_praesenz', 'on', { friendly_name: 'Wohnzimmer Präsenz', device_class: 'occupancy' }, 'wohnzimmer'],
+  ['binary_sensor.kuche_bewegung', 'off', { friendly_name: 'Küche Bewegung', device_class: 'motion' }, 'kuche'],
+  ['binary_sensor.bad_bewegung', 'off', { friendly_name: 'Bad Bewegung', device_class: 'motion' }, 'bad'],
+  ['binary_sensor.schlafzimmer_praesenz', 'off', { friendly_name: 'Schlafzimmer Präsenz', device_class: 'presence' }, 'schlafzimmer'],
   ['light.flur', 'off', { friendly_name: 'Flur', supported_color_modes: ['onoff'] }, 'flur'],
 
   ['light.schlafzimmer', 'off', { friendly_name: 'Schlafzimmer Licht', supported_color_modes: ['brightness'] }, 'schlafzimmer'],
@@ -633,7 +638,20 @@ function cameraHistory(since: number, ids: string[]) {
   }
   // Everything else switched a few times today, so the pages' activity lists have something to show
   const pairs: Record<string, [string, string]> = { light: ['on', 'off'], switch: ['on', 'off'], cover: ['open', 'closed'], lock: ['unlocked', 'locked'], binary_sensor: ['on', 'off'] }
+  const day: Record<string, [from: number, to: number][]> = {
+    'binary_sensor.schlafzimmer_praesenz': [[-11, -3.5]],
+    'binary_sensor.bad_bewegung': [[-3.4, -3.1], [-1.2, -1.1], [-0.5, -0.45]],
+    'binary_sensor.kuche_bewegung': [[-3, -2.2], [-1.6, -1.5], [-0.9, -0.6]],
+    'binary_sensor.wohnzimmer_praesenz': [[-6.5, -5.8], [-2, -1.25], [-0.4, 0]],
+    'binary_sensor.flur_bewegung': [[-3.5, -3.45], [-2.25, -2.2], [-0.42, -0.38], [-0.02, 0]],
+  }
+  for (const [id, stretches] of Object.entries(day)) {
+    if (!ids.includes(id)) continue
+    const at = (h: number) => Math.max(since, now + h * 3_600_000) / 1000
+    out[id] = [{ s: 'off', lu: since / 1000 }, ...stretches.flatMap(([a, b]) => b >= 0 ? [{ s: 'on', lu: at(a) }] : [{ s: 'on', lu: at(a) }, { s: 'off', lu: at(b) }])]
+  }
   for (const [i, id] of ids.entries()) {
+    if (out[id]) continue
     const pair = pairs[id.split('.')[0]!]
     if (!pair || seen.some(([e]) => e === id)) continue
     const rows = [{ s: pair[1], lu: since / 1000 }]

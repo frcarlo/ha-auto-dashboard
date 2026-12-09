@@ -239,6 +239,10 @@ export interface StrategyConfig extends Look {
   climate_overview?: boolean
   /** The last day of every room beneath the house on the climate page (default true) */
   climate_trend?: boolean
+  /** Who was where over the last hours, on the security page (default true) */
+  occupancy?: boolean
+  /** Hours on that timeline (default 12) */
+  occupancy_hours?: number
   title?: string
   /** Only these areas (e.g. a dashboard for one room) */
   areas?: string[]

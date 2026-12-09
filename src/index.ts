@@ -16,6 +16,7 @@ import { AdRoomHeader } from './cards/room-header'
 import { AdClimateRoom } from './cards/climate-room'
 import { AdClimateRooms } from './cards/climate-rooms'
 import { AdClimateTrend } from './cards/climate-trend'
+import { AdOccupancy } from './cards/occupancy'
 import { AdRoomIndex } from './cards/room-index'
 import { AdScenes } from './cards/scenes'
 import { AdTimers } from './cards/timers'
@@ -88,6 +89,7 @@ define('ad-room-header', AdRoomHeader)
 define('ad-climate-room', AdClimateRoom)
 define('ad-climate-rooms', AdClimateRooms)
 define('ad-climate-trend', AdClimateTrend)
+define('ad-occupancy', AdOccupancy)
 define('ad-room-index', AdRoomIndex)
 define('ad-scenes', AdScenes)
 define('ad-timers', AdTimers)

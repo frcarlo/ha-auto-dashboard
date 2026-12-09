@@ -7,6 +7,7 @@ import {
   floorsWithAreas, groupEntities, groupOf, isPower, meterSensors, powerSources, sceneEntities, socketReadings, type EnergyPrefs,
 } from './model'
 import { domainOf, entityName, shortName } from './presentation'
+import { occupancyRooms } from './occupancy'
 import { weatherEntity, weatherSensors } from './weather'
 import { applianceEntities, doublePower, findAppliances, findTvs } from './appliances'
 import { deviceSettings, findDeviceCards } from './devices'
@@ -311,6 +312,12 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       indexed: true,
       // Motion and smoke are not "open"; only openings, gates and locks count
       counts: (e: HassEntity) => ['opening', 'gate', 'lock'].includes(groupOf(e)!),
+      // Who was where over the last hours, above the rooms' tiles
+      before: (entities: HassEntity[]): Card[] => {
+        if (config.occupancy === false) return []
+        const rooms = occupancyRooms(hass, entities, areas, areaPath)
+        return rooms.length >= 2 ? [{ type: 'custom:ad-occupancy', rooms, ...(config.occupancy_hours ? { hours: config.occupancy_hours } : {}), ...look }] : []
+      },
     },
     {
       path: 'cameras', icon: 'mdi:cctv', title: t(hass, 'cameras'),
@@ -753,7 +760,9 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     // A page that lays out its rooms itself gets them by floor in one card
     const roomGroups = () => pageGroups(area => inArea(area.area_id).length > 0)
       .map(group => ({ title: group.title, rooms: group.areas.map(area => ({ area, entities: inArea(area.area_id) })) }))
+    const before = 'before' in page && page.before ? page.before(page.entities) : []
     const content: Section[] = page.whole ? [fullWidth(page.whole())] : [
+      ...(before.length ? [fullWidth(before)] : []),
       ...('roomsCard' in page && page.roomsCard ? [fullWidth([page.roomsCard(roomGroups())])] : floorSections),
       ...(rest.length ? [{ type: 'grid' as const, column_span: 2, cards: [heading(t(hass, 'other_rooms')), ...rest.map(e => tile(e))] }] : []),
       ...('after' in page && page.after ? page.after() : []),
