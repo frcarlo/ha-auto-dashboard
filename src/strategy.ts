@@ -512,7 +512,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
           ...(weather ? [{
             type: 'custom:ad-weather', entity: weather, ...(config.weather_warnings?.length ? { warnings: config.weather_warnings } : {}),
             ...(weatherSensors(hass, config.weather_sensors) ? { sensors: weatherSensors(hass, config.weather_sensors) } : {}),
-            ...(config.forecast_days !== undefined ? { days: config.forecast_days } : {}), ...look,
+            ...(config.forecast_days !== undefined ? { days: config.forecast_days } : {}),
+            ...(config.forecast_hours !== undefined ? { hours: config.forecast_hours } : {}), ...look,
           }] : []),
           ...(showClimate || hasEnergy ? [{
             type: 'custom:ad-house-info', areas: indoor.map(a => a.area_id), ...(outsideTile.length ? { outdoor: outsideTile } : {}), ...hideOpts, ...look,

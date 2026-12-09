@@ -1,14 +1,16 @@
 // Weather on Home: now (measured by the house's own sensors where configured), the details in one line, warnings,
-// and the next days side by side, so the card stays low and the rooms come into view on a tablet.
+// and the next days side by side, so the card stays low and the rooms come into view on a tablet. Wide, the hours
+// ahead fill what is left of the card beneath: the temperature as a line coloured by how warm it gets, and the chance
+// of rain as bars under it.
 // HA keeps forecasts out of the state, so the card subscribes to them like HA's own weather card.
-import { css, html, nothing } from 'lit'
+import { css, html, nothing, svg } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
 import { tokens } from '../styles/tokens'
 import type { HassEntity, WeatherSensorKey } from '../types'
 import {
-  activeWarnings, compass, conditionIcon, conditionTone, forecastDays, forecastType, todayDate,
-  type ForecastEntry, type Warning,
+  activeWarnings, compass, conditionIcon, conditionTone, forecastDays, forecastHours, forecastType, forecastsHourly, temperatureColor, todayDate,
+  type ForecastEntry, type ForecastHour, type Warning,
 } from '../weather'
 
 interface WeatherConfig extends BaseConfig {
@@ -19,7 +21,12 @@ interface WeatherConfig extends BaseConfig {
   sensors?: Partial<Record<WeatherSensorKey, string>>
   /** Days of forecast, 3 by default, 0 for none */
   days?: number
+  /** Hours of forecast beneath, on a wide card, 24 by default, 0 for none */
+  hours?: number
 }
+
+/** A label every this many hours */
+const EVERY = 3
 
 interface Detail {
   icon: string
@@ -31,7 +38,7 @@ interface Detail {
 export class AdWeather extends BaseCard<WeatherConfig> {
   static styles = [tokens, css`
     :host { display: block; container-type: inline-size; }
-    .card { padding: 16px; cursor: pointer; }
+    .card { padding: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 14px; }
     .card:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: -2px; }
     .layout { display: grid; gap: 16px; }
     .now { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -83,6 +90,22 @@ export class AdWeather extends BaseCard<WeatherConfig> {
     .low { opacity: var(--ad-o2); }
     .rain { font-size: var(--ad-fs-xs); line-height: 14px; min-height: 14px; color: rgb(var(--ad-info)); }
 
+    /* The hours ahead: as high as the card leaves room for, never lower than a glance needs */
+    .hours { flex: 1 1 auto; display: none; flex-direction: column; min-height: 104px; padding-top: 12px; border-top: 1px solid rgba(var(--ad-on-surface), 0.08); }
+    .plot { position: relative; flex: 1 1 auto; min-height: 80px; }
+    .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .area { opacity: 0.1; }
+    .bar { position: absolute; bottom: 0; border-radius: 3px 3px 1px 1px; background: rgb(var(--ad-info)); transform: translateX(-50%); }
+    .pt { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgb(var(--ad-surface)); border: 2px solid var(--c); box-sizing: border-box; }
+    .tl {
+      position: absolute; transform: translate(-50%, calc(-100% - 6px)); font-size: var(--ad-fs-s); font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .rp { position: absolute; bottom: 0; transform: translate(-50%, calc(-100% - 2px)); font-size: var(--ad-fs-xs); color: rgb(var(--ad-info)); white-space: nowrap; }
+    .ticks { position: relative; height: 16px; margin-top: 6px; font-size: var(--ad-fs-xs); opacity: var(--ad-o2); font-variant-numeric: tabular-nums; }
+    .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+    .ticks .now, .ticks .day { opacity: 1; font-weight: 600; }
+
     @container (max-width: 400px) {
       .cond { --mdc-icon-size: 40px; }
     }
@@ -90,12 +113,17 @@ export class AdWeather extends BaseCard<WeatherConfig> {
     @container (min-width: 600px) {
       .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: center; }
       .days { border-top: 0; padding-top: 0; }
+      .hours { display: flex; }
     }
   `]
 
   private forecast?: ForecastEntry[]
   private unsubscribe?: Promise<(() => void) | undefined>
   private subscribed?: string
+  /** The forecast by the hour, a subscription of its own beside the days' */
+  private hourly?: ForecastEntry[]
+  private unsubscribeHourly?: Promise<(() => void) | undefined>
+  private subscribedHourly?: string
 
   getGridOptions() {
     return { columns: 'full', rows: 'auto' }
@@ -115,10 +143,33 @@ export class AdWeather extends BaseCard<WeatherConfig> {
     this.unsubscribe?.then(off => off?.())
     this.unsubscribe = undefined
     this.subscribed = undefined
+    this.unsubscribeHourly?.then(off => off?.())
+    this.unsubscribeHourly = undefined
+    this.subscribedHourly = undefined
   }
 
   protected updated() {
     this.subscribe()
+    this.subscribeHourly()
+  }
+
+  /** The hours, when the service forecasts by the hour and the days come by day; by the hour alone, the days' list serves */
+  private subscribeHourly() {
+    const c = this.config
+    const entity = this.state(c?.entity)
+    if (!c || !this.hass || !entity) return
+    const wanted = (c.hours ?? 24) > 0 && forecastsHourly(entity) && forecastType(entity) !== 'hourly'
+    const key = wanted ? entity.entity_id : ''
+    if (key === (this.subscribedHourly ?? '')) return
+    this.unsubscribeHourly?.then(off => off?.())
+    this.unsubscribeHourly = undefined
+    this.subscribedHourly = key || undefined
+    this.hourly = undefined
+    if (!wanted || !this.hass.connection) return
+    this.unsubscribeHourly = this.hass.connection.subscribeMessage<{ forecast?: ForecastEntry[] | null }>(msg => {
+      this.hourly = msg.forecast ?? undefined
+      this.requestUpdate()
+    }, { type: 'weather/subscribe_forecast', forecast_type: 'hourly', entity_id: entity.entity_id }).catch(() => undefined)
   }
 
   /** Subscribe once per entity and forecast kind; HA pushes a new forecast whenever it changes. */
@@ -247,6 +298,79 @@ export class AdWeather extends BaseCard<WeatherConfig> {
         </div>
         ${days.length ? this.renderDays(days, today) : nothing}
       </div>
+      ${this.renderHours(unit)}
+    </div>`
+  }
+
+  /**
+   * The hours ahead across the card: a label every three hours (the first says "now", midnight the weekday), the
+   * temperature at each label over its point on the line, and the chance of rain as a bar per hour, with the figure
+   * where it peaks.
+   */
+  private renderHours(unit: string) {
+    const c = this.config!
+    const wanted = c.hours ?? 24
+    if (wanted <= 0) return nothing
+    const entity = this.state(c.entity)
+    const source = forecastType(entity) === 'hourly' ? this.forecast : this.hourly
+    const hours = forecastHours(source, Date.now(), wanted)
+    if (hours.length < 6) return nothing
+    const n = hours.length
+    const x = (i: number) => ((i + 0.5) / n) * 100
+    // Rain takes the bottom of the plot when there is any; the line keeps clear of it and of its labels on top
+    const chance = (h: ForecastHour) => h.rain ?? (h.amount !== undefined ? Math.min(100, h.amount * 50) : 0)
+    const wet = hours.some(h => chance(h) >= 10)
+    const temps = hours.map(h => h.temperature)
+    const lo = Math.min(...temps)
+    const hi = Math.max(...temps)
+    const span = Math.max(hi - lo, 4)
+    const mid = (hi + lo) / 2
+    const top = 26
+    const bottom = wet ? 66 : 88
+    const y = (temp: number) => bottom - ((temp - (mid - span / 2)) / span) * (bottom - top)
+    // A smooth line through the hours (Catmull-Rom as Bézier curves), in a 1000 × 100 box stretched to the plot
+    const pts = hours.map((h, i) => [x(i) * 10, y(h.temperature)] as const)
+    let d = `M${pts[0]![0]},${pts[0]![1]}`
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)]!
+      const p1 = pts[i]!
+      const p2 = pts[i + 1]!
+      const p3 = pts[Math.min(pts.length - 1, i + 2)]!
+      d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`
+    }
+    const area = `${d} L${pts[pts.length - 1]![0]},100 L${pts[0]![0]},100 Z`
+    // Labels: now, then every third hour of the clock, never right beside now
+    const marks = hours.map((h, i) => ({ h, i })).filter(({ h, i }) => i === 0 || (i >= 2 && new Date(h.time).getHours() % EVERY === 0))
+    const peak = wet ? hours.reduce((best, h, i) => (chance(h) > chance(hours[best]!) ? i : best), 0) : -1
+    const label = (h: ForecastHour, i: number) => {
+      if (i === 0) return t(this.hass, 'weather.now')
+      const date = new Date(h.time)
+      return date.getHours() === 0
+        ? date.toLocaleDateString(this.language, { weekday: 'short' }).replace(/\.$/, '')
+        : date.toLocaleTimeString(this.language, { hour: 'numeric' }).replace(/\s?(Uhr|h)$/i, '')
+    }
+    const color = (temp: number) => temperatureColor(temp, unit)
+    return html`<div class="hours" aria-label=${t(this.hass, 'weather.hours', { n: String(n) })}>
+      <div class="plot">
+        <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="temp" x1="0" x2="1000" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+              ${pts.map((p, i) => svg`<stop offset=${p[0]} stop-color=${color(hours[i]!.temperature)}></stop>`)}
+            </linearGradient>
+          </defs>
+          <path class="area" d=${area} fill="url(#temp)"></path>
+          <path class="line" d=${d} stroke="url(#temp)" vector-effect="non-scaling-stroke"></path>
+        </svg>
+        ${wet ? hours.map((h, i) => chance(h) >= 10 ? html`<span class="bar" style="left:${x(i)}%;width:${Math.max(2, 55 / n)}%;height:${(chance(h) / 100) * 26}%;opacity:${0.3 + (chance(h) / 100) * 0.6}"></span>` : nothing) : nothing}
+        ${peak >= 0 ? html`<span class="rp" style="left:${x(peak)}%;bottom:${(chance(hours[peak]!) / 100) * 26}%">${Math.round(chance(hours[peak]!))} %</span>` : nothing}
+        ${marks.map(({ h, i }) => html`
+          <span class="pt" style="left:${x(i)}%;top:${y(h.temperature)}%;--c:${color(h.temperature)}"></span>
+          <span class="tl" style="left:${x(i)}%;top:${y(h.temperature)}%">${this.temp(Math.round(h.temperature))}°</span>`)}
+      </div>
+      <div class="ticks">${marks.map(({ h, i }) => {
+        const midnight = i > 0 && new Date(h.time).getHours() === 0
+        return html`<span class=${i === 0 ? 'now' : midnight ? 'day' : ''} style="left:${x(i)}%">${label(h, i)}</span>`
+      })}</div>
     </div>`
   }
 

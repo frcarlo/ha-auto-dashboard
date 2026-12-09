@@ -32,7 +32,40 @@ export interface ForecastEntry {
   temperature?: number
   templow?: number
   precipitation_probability?: number
+  /** Amount, mm (or in) */
+  precipitation?: number
   is_daytime?: boolean
+}
+
+export interface ForecastHour {
+  /** Start of the hour, ms */
+  time: number
+  temperature: number
+  condition?: string
+  /** Chance of rain, 0–100, where the service tells it */
+  rain?: number
+  /** Amount of rain, where the service tells it */
+  amount?: number
+}
+
+/** Whether the entity forecasts by the hour */
+export const forecastsHourly = (entity: HassEntity | undefined) => (Number(entity?.attributes.supported_features ?? 0) & HOURLY) !== 0
+
+/** The next hours from the current one on, as many as asked: each with its temperature and how likely rain is */
+export function forecastHours(entries: ForecastEntry[] | undefined, now: number, hours: number): ForecastHour[] {
+  const hourStart = now - (now % 3_600_000)
+  const out: ForecastHour[] = []
+  for (const e of entries ?? []) {
+    const time = Date.parse(e?.datetime ?? '')
+    if (!Number.isFinite(time) || time < hourStart || typeof e.temperature !== 'number' || !Number.isFinite(e.temperature)) continue
+    out.push({
+      time, temperature: e.temperature, ...(e.condition ? { condition: e.condition } : {}),
+      ...(typeof e.precipitation_probability === 'number' ? { rain: e.precipitation_probability } : {}),
+      ...(typeof e.precipitation === 'number' ? { amount: e.precipitation } : {}),
+    })
+    if (out.length >= hours) break
+  }
+  return out
 }
 
 export interface ForecastDay {

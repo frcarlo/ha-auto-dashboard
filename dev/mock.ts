@@ -794,6 +794,19 @@ export function createHass(dark: boolean): HomeAssistant {
           { datetime: day(3), condition: 'cloudy', temperature: 8, templow: 1 },
           { datetime: day(4), condition: 'snowy-rainy', temperature: 3, templow: -2, precipitation_probability: 60 },
         ]
+        // By the hour: a mild afternoon, rain in the evening, a cold clear night
+        if (msg.forecast_type === 'hourly') {
+          const start = new Date(); start.setMinutes(0, 0, 0)
+          const hourly = Array.from({ length: 36 }, (_, i) => {
+            const time = new Date(start.getTime() + i * 3_600_000)
+            const h = time.getHours()
+            const temperature = Math.round((7 + 5 * Math.sin(((h - 9) / 24) * 2 * Math.PI) - i * 0.08) * 10) / 10
+            const rain = h >= 17 && h <= 21 && i < 24 ? [40, 75, 90, 60, 25][h - 17]! : 0
+            return { datetime: time.toISOString(), condition: rain >= 50 ? 'rainy' : h < 7 || h > 18 ? 'clear-night' : 'partlycloudy', temperature, precipitation_probability: rain, precipitation: rain >= 50 ? 0.8 : 0 }
+          })
+          setTimeout(() => callback({ type: 'hourly', forecast: hourly } as T), 0)
+          return () => undefined
+        }
         setTimeout(() => callback({ type: 'daily', forecast } as T), 0)
         return () => undefined
       },

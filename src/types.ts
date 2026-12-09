@@ -288,6 +288,8 @@ export interface StrategyConfig extends Look {
   weather_sensors?: Partial<Record<WeatherSensorKey, string>>
   /** Days of forecast under the weather, 3 by default */
   forecast_days?: number
+  /** Hours of forecast under the weather on a wide card (default 24, 0 = none) */
+  forecast_hours?: number
   /** Appliances besides those found from their devices; one with a found appliance's status replaces it */
   appliances?: ApplianceConfig[]
   /** Apps on the TV cards' buttons, by key: netflix, prime, youtube, magenta, disney, spotify, plex, kodi */

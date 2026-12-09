@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeWarnings, compass, forecastDays, temperatureColor, weatherEntity } from '../src/weather'
+import { activeWarnings, compass, forecastDays, forecastHours, forecastsHourly, temperatureColor, weatherEntity } from '../src/weather'
 import { generateDashboard } from '../src/strategy'
 import { createHass } from '../dev/mock'
 import type { HassEntity } from '../src/types'
@@ -72,5 +72,42 @@ describe('weather', () => {
     const without = cards((await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['weather'], outdoor_areas: ['garten'] }, createHass(true))).views[0]!)
     expect(without.some(c => c.type === 'custom:ad-weather')).toBe(false)
     expect(without.find(c => c.type === 'custom:ad-house-info')!.outdoor).toEqual(['garten'])
+  })
+})
+
+describe('hourly forecast', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 9, h)).toISOString()
+  const entries = [
+    { datetime: at(9), temperature: 5, precipitation_probability: 90 },
+    { datetime: at(10), temperature: 6, precipitation_probability: 95, precipitation: 0.4 },
+    { datetime: at(11), temperature: 6.5, condition: 'cloudy', precipitation: 0 },
+    { datetime: at(12), temperature: undefined },
+    { datetime: at(13), temperature: 8 },
+  ]
+
+  it('starts with the current hour, skips hours without a temperature and stops at the number asked', () => {
+    const now = Date.UTC(2026, 11, 9, 10, 40)
+    const hours = forecastHours(entries, now, 2)
+    expect(hours.map(h => h.temperature)).toEqual([6, 6.5])
+    expect(hours[0]).toMatchObject({ rain: 95, amount: 0.4 })
+    expect(hours[1]).toMatchObject({ condition: 'cloudy', amount: 0 })
+    expect(hours[1]!.rain).toBeUndefined()
+    expect(forecastHours(entries, now, 24).map(h => h.temperature)).toEqual([6, 6.5, 8])
+    expect(forecastHours(undefined, now, 24)).toEqual([])
+  })
+
+  it('knows a service that forecasts by the hour', () => {
+    expect(forecastsHourly({ entity_id: 'weather.x', state: 'sunny', attributes: { supported_features: 3 } })).toBe(true)
+    expect(forecastsHourly({ entity_id: 'weather.x', state: 'sunny', attributes: { supported_features: 1 } })).toBe(false)
+  })
+
+  it('passes the hours to the weather card, none when turned off', async () => {
+    const weather = async (config: Record<string, unknown>) => {
+      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const unpack = (c: Record<string, any>): Record<string, any>[] => [c, ...((c.cards as Record<string, any>[] | undefined) ?? []).flatMap(unpack)]
+      return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack).find(c => c.type === 'custom:ad-weather')!
+    }
+    expect((await weather({})).hours).toBeUndefined()
+    expect((await weather({ forecast_hours: 0 })).hours).toBe(0)
   })
 })
