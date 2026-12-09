@@ -694,7 +694,8 @@ export function createHass(dark: boolean): HomeAssistant {
   const states: Record<string, HassEntity> = {}
   const entities: HomeAssistant['entities'] = {}
   for (const [entity_id, state, attributes, area] of defs) {
-    const minutesAgo = entity_id === 'media_player.kuche_radio' ? 2 : 10
+    // The living room window has stood open a while: on a cold day the openings chip turns red
+    const minutesAgo = entity_id === 'media_player.kuche_radio' ? 2 : entity_id === 'binary_sensor.wohnzimmer_fenster' ? 47 : 10
     states[entity_id] = { entity_id, state, attributes, last_changed: new Date(Date.now() - minutesAgo * 60_000).toISOString() }
     entities[entity_id] = { entity_id, area_id: area, labels: [] }
   }

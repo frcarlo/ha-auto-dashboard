@@ -2,7 +2,7 @@
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
-import { allEntities, batteryEntities, deviceName, entityAreaId, entityIndex, hideOf, homeStatus, timerLeft, unavailableDevices, type StatusKey } from '../model'
+import { allEntities, batteryEntities, coldOpenings, deviceName, entityAreaId, entityIndex, hideOf, homeStatus, openFor, outsideTemperature, timerLeft, unavailableDevices, type StatusKey } from '../model'
 import { domainOf, entityIcon, entityName, shortName } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { peopleIds, peopleStyles, renderPeople } from './people'
@@ -40,6 +40,8 @@ interface StatusBarConfig extends BaseConfig {
   hide_chips?: StatusChip[]
   /** Where the chips for what's coming up come from: bins, warnings, birthdays, parcels, appliances, CO₂ */
   events?: EventSources
+  /** The temperature outside (a sensor or the weather): a window open long on a cold day turns the chip red */
+  outside_temperature?: string
 }
 
 type SchoolChip = 'cancelled' | 'changed'
@@ -133,6 +135,16 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     window.clearInterval(this.timer)
     window.clearInterval(this.seconds)
     this.seconds = undefined
+  }
+
+  /** How long something is open: "just now", "25 min", "1 h 20 min", "26 h", "3 days" */
+  private openText(ms: number) {
+    const min = Math.floor(ms / 60_000)
+    if (min < 1) return t(this.hass, 'open.just_now')
+    if (min < 60) return `${min} min`
+    const h = Math.floor(min / 60)
+    if (h >= 48) return t(this.hass, 'open.days', { n: Math.floor(h / 24) })
+    return h < 10 && min % 60 ? `${h} h ${min % 60} min` : `${h} h`
   }
 
   /** "3:20", or "1:02:03" from an hour on */
@@ -234,6 +246,7 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     .more { all: unset; align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 12px; cursor: pointer; font-size: var(--ad-fs-s); color: rgb(var(--ad-primary)); }
     .more:hover { background: rgba(var(--ad-primary), 0.1); }
     .item.timer .s { font-variant-numeric: tabular-nums; }
+    .item .s.cold { color: rgb(var(--ad-error)); opacity: 1; }
     .item.timer.done > ha-icon, .item.timer.done .s { color: rgb(var(--ad-warning)); opacity: 1; }
     .item .act { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 15px; cursor: pointer; background: rgba(var(--ad-on-surface), 0.08); }
     .item .act:hover { background: rgba(var(--ad-on-surface), 0.14); }
@@ -254,7 +267,7 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
 
   protected watched() {
     const { areas, hide_labels: labels, hide_entities: hidden } = this.config!
-    return [...entityIndex(this.hass!, labels).all, ...batteryEntities(this.hass!, areas, labels, hidden).map(e => e.entity_id), ...(this.config!.people === false ? [] : peopleIds(this.hass!, this.config!)), ...schoolIds(this.config!.schools ?? []), ...this.eventIds(), ...this.openPhones.flatMap(p => p.entities)]
+    return [...entityIndex(this.hass!, labels).all, ...batteryEntities(this.hass!, areas, labels, hidden).map(e => e.entity_id), ...(this.config!.people === false ? [] : peopleIds(this.hass!, this.config!)), ...schoolIds(this.config!.schools ?? []), ...this.eventIds(), ...this.openPhones.flatMap(p => p.entities), ...(this.config!.outside_temperature ? [this.config!.outside_temperature] : [])]
   }
 
   /** The devices of the person whose list is open */
@@ -459,6 +472,11 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     const openItem = items.find(i => i.key === this.open)
     const timers = items.find(i => i.key === 'timers')
     this.counting = !!timers
+    // Open the longest first; on a cold day one open for a quarter of an hour turns the chip red
+    const openings = items.find(i => i.key === 'openings')
+    const outside = outsideTemperature(this.state(this.config!.outside_temperature))
+    const cold = new Set(openings ? coldOpenings(openings.entities, outside, this.now) : [])
+    const longest = openings && openFor(openings.entities[0]!, this.now)
     const link = openItem && this.config!.links?.[openItem.key]
     const phones = this.openPhones
     const openPerson = phones.length ? this.hass!.states[(this.open as string).slice(7)] : undefined
@@ -470,12 +488,13 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
         ${school ? [this.schoolChip('cancelled', school.cancelled), this.schoolChip('changed', school.changed)] : nothing}
         ${events.filter(c => c.key !== 'warning').map(c => this.eventChip(c))}
         ${items.length ? items.map(item => html`
-          <button class="chip ${COLORS[item.key]}" aria-expanded=${this.open === item.key} @click=${() => this.flip(item.key)}>
+          <button class="chip ${item.key === 'openings' && cold.size ? 'error' : COLORS[item.key]}" aria-expanded=${this.open === item.key} @click=${() => this.flip(item.key)}>
             <ha-icon icon=${ICONS[item.key]}></ha-icon>
             ${item.key === 'presence' ? nothing : html`<span class="n">${item.entities.length}</span>`}
             <span class="l">${t(this.hass, `status.${item.key}`)}${item.key === 'timers' && timerLeft(item.entities[0]!, this.now) !== undefined
               ? html` · <span class="clock">${isListTimer(item.entities[0]!) && item.entities[0]!.state === 'finished'
-                ? t(this.hass, 'timer.done') : this.countdown(timerLeft(item.entities[0]!, this.now)!)}</span>` : nothing}</span>
+                ? t(this.hass, 'timer.done') : this.countdown(timerLeft(item.entities[0]!, this.now)!)}</span>` : nothing}${item.key === 'openings' && longest !== undefined && longest >= 5 * 60_000
+              ? ` · ${this.openText(longest)}` : nothing}</span>
           </button>`)
         : school || events.length ? nothing : html`<span class="chip quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="l">${t(this.hass, 'all_quiet')}</span></span>`}
       </div>
@@ -497,7 +516,10 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
               <ha-icon icon=${gaming ? ICONS.gaming : entityIcon(e)}></ha-icon>
               <span>${name}</span>
               ${area && area !== name ? html`<span class="a">${area}</span>` : nothing}
-              <span class="s">${gaming ? String(e.attributes.title_name) : this.hass!.formatEntityState?.(e) ?? e.state}</span>
+              ${this.open === 'openings' && openFor(e, this.now) !== undefined
+                ? html`<span class="s ${cold.has(e) ? 'cold' : ''}">${(openFor(e, this.now)! < 60_000 ? this.openText(0) : t(this.hass, 'open.since', { d: this.openText(openFor(e, this.now)!) }))}${cold.has(e) && outside
+                  ? ` · ${t(this.hass, 'open.outside', { t: `${this.number(outside.value, Number.isInteger(outside.value) ? 0 : 1)}°` })}` : ''}</span>`
+                : html`<span class="s">${gaming ? String(e.attributes.title_name) : this.hass!.formatEntityState?.(e) ?? e.state}</span>`}
             </button>`
         })}
         ${link ? html`<button class="more" @click=${() => this.navigate(link)}>

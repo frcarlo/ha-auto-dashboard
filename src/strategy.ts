@@ -240,6 +240,10 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const hasMaintenance = pageAllowed('maintenance')
   // The weather card takes over outside (and the weather next to the clock); inside stays a tile next to power
   const weather = weatherEntity(hass, config)
+  // The temperature outside, for windows open long on a cold day: the house's own sensor, else the weather's
+  const outsideSensor = config.weather_sensors?.temperature
+  const outsideTemp = outsideSensor && hass.states[outsideSensor] ? outsideSensor : weather
+  const outsideOpts = outsideTemp ? { outside_temperature: outsideTemp } : {}
   const outsideTile = weather ? [] : outdoor
   const showClimate = averageClimate(hass, indoor, hide).temperature !== undefined || outsideTile.length > 0
 
@@ -497,7 +501,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       fullWidth([
         { type: 'custom:ad-header', variant: 'home', ...(weather ? { weather: false } : {}), ...(allowPersonal ? { settings: 'settings' } : {}), ...look },
         {
-          type: 'custom:ad-status-bar', ...scopeOpts,
+          type: 'custom:ad-status-bar', ...scopeOpts, ...outsideOpts,
           // Cancelled and changed lessons as chips of their own
           ...(schools.length && !hiddenChips.includes('school') ? { schools } : {}), ...chipOpts,
           ...(events ? { events } : {}),
@@ -683,7 +687,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
           },
           // The home page's chips, counted for this room only
           {
-            type: 'custom:ad-status-bar', ...hideOpts, areas: [area.area_id], people: false, presence: true, ...look, ...chipOpts, ...roomEvents(area.area_id),
+            type: 'custom:ad-status-bar', ...hideOpts, areas: [area.area_id], people: false, presence: true, ...look, ...chipOpts, ...roomEvents(area.area_id), ...outsideOpts,
             ...(schools.some(s => s.area === area.area_id) && !hiddenChips.includes('school') ? { schools: schools.filter(s => s.area === area.area_id) } : {}),
           },
         ]),

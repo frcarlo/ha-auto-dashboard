@@ -460,6 +460,34 @@ export function timerLeft(e: HassEntity, now = Date.now()): number | undefined {
 
 export const isRunningTimer = (e: HassEntity, now = Date.now()) => timerLeft(e, now) !== undefined
 
+/** How long a window or door has been open, in milliseconds: since its last change (HA restarts count anew) */
+export function openFor(e: HassEntity, now = Date.now()): number | undefined {
+  const since = Date.parse(e.last_changed ?? '')
+  return Number.isFinite(since) ? Math.max(0, now - since) : undefined
+}
+
+/** Open this long on a cold day, a window or door lets the warmth out */
+export const AIRING_MS = 15 * 60_000
+/** Below this outside, a day counts as cold */
+const COLD_C = 10
+
+/** An outdoor temperature from a sensor or a weather entity, with its unit */
+export function outsideTemperature(e: HassEntity | undefined): { value: number; unit: string } | undefined {
+  if (!e || e.state === 'unavailable' || e.state === 'unknown') return undefined
+  const weather = domainOf(e.entity_id) === 'weather'
+  const value = Number(weather ? e.attributes.temperature : e.state)
+  if (!Number.isFinite(value) || (!weather && e.state === '')) return undefined
+  return { value, unit: String((weather ? e.attributes.temperature_unit : e.attributes.unit_of_measurement) ?? '°C') }
+}
+
+/** Windows and doors open longer than a quarter of an hour while it is cold outside */
+export function coldOpenings(open: HassEntity[], outside: { value: number; unit: string } | undefined, now = Date.now()): HassEntity[] {
+  if (!outside) return []
+  const celsius = /F/i.test(outside.unit) ? (outside.value - 32) / 1.8 : outside.value
+  if (celsius >= COLD_C) return []
+  return open.filter(e => ['window', 'door'].includes(deviceClassOf(e) ?? '') && (openFor(e, now) ?? 0) >= AIRING_MS)
+}
+
 /**
  * A console on which someone plays, with the game: PS5-MQTT's activity sensor says "playing" and names the title.
  * Merely switched on is no game; that is the console's power switch.
@@ -486,7 +514,9 @@ export function homeStatus(entities: HassEntity[], batteries: HassEntity[] = [],
     // A countdown first: it is what runs out
     { key: 'timers', entities: entities.filter(e => isRunningTimer(e)).sort((a, b) => (timerLeft(a) ?? 0) - (timerLeft(b) ?? 0)) },
     { key: 'lights', entities: entities.filter(is('light')).filter(e => e.state === 'on') },
-    { key: 'openings', entities: entities.filter(is('binary_sensor')).filter(e => OPENING_CLASSES.includes(deviceClassOf(e) ?? '') && e.state === 'on') },
+    // Open the longest first: that is the one to close
+    { key: 'openings', entities: entities.filter(is('binary_sensor')).filter(e => OPENING_CLASSES.includes(deviceClassOf(e) ?? '') && e.state === 'on')
+      .sort((a, b) => (Date.parse(a.last_changed ?? '') || Infinity) - (Date.parse(b.last_changed ?? '') || Infinity)) },
     { key: 'unlocked', entities: entities.filter(is('lock')).filter(e => ['unlocked', 'open', 'opening', 'unlocking'].includes(e.state)) },
     { key: 'heating', entities: entities.filter(is('climate')).filter(e => e.attributes.hvac_action === 'heating' || (e.attributes.hvac_action === undefined && e.state === 'heat')) },
     { key: 'media', entities: entities.filter(is('media_player')).filter(e => isActive(e)) },
