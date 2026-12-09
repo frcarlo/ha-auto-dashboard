@@ -1,3 +1,4 @@
+import { shouldRegenerate } from './regenerate'
 import { generateDashboard } from './strategy'
 import { AdTile } from './cards/tile'
 import { AdRoomCard } from './cards/room-card'
@@ -67,6 +68,11 @@ const define = (name: string, ctor: CustomElementConstructor) => {
 define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, class extends HTMLElement {
   static async generate(config: StrategyConfig, hass: HomeAssistant) {
     return generateDashboard(config, hass)
+  }
+
+  // Built anew only when something the dashboard is made of changed, not on every new firmware or timestamp
+  static shouldRegenerate(_config: StrategyConfig, oldHass: HomeAssistant, newHass: HomeAssistant) {
+    return shouldRegenerate(oldHass, newHass)
   }
 
   // HA opens this in edit mode; only admins can edit dashboards

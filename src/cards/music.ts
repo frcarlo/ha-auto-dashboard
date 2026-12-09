@@ -26,6 +26,15 @@ interface MusicCardConfig extends BaseConfig {
   solo?: string
 }
 
+/**
+ * Where the music page was: HA builds the dashboard anew now and then (after a lost connection, when rooms or
+ * devices change) and makes every card new. The new card picks up here, so the page stays where it was. A real
+ * reload of the page starts at the top.
+ */
+let kept: { view: View; from: View; queueFrom: View; nowFrom: View; detail?: Detail; query: string; results?: SearchResults; at: number } | undefined
+/** Longer away than this, the page starts at the top again */
+const KEEP_MS = 30 * 60_000
+
 type BrowseNode = Parameters<typeof browseToItem>[0] & { children?: Parameters<typeof browseToItem>[0][] }
 
 /** One part of a Spotify library on Home: its folder (for "show all") and the first items */
@@ -556,10 +565,14 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     return (this.config?.players ?? []).map(p => p.entity)
   }
 
+  /** Set once the card has picked up where the page was, or decided not to */
+  private resumed = false
+
   connectedCallback() {
     super.connectedCallback()
     // The document it is in: HA's, or the window the player was popped out into
     this.doc = this.ownerDocument
+    this.resume()
     // Every second for the progress bar; the lyrics want it finer
     this.timer = window.setInterval(() => {
       if (this.player?.state !== 'playing' || this.doc?.visibilityState === 'hidden') return
@@ -571,6 +584,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    // Away from here counts from now
+    if (kept && !this.config?.solo) kept.at = Date.now()
     window.clearInterval(this.timer)
     window.clearTimeout(this.messageTimer)
     this.doc?.removeEventListener('click', this.closeMenu)
@@ -627,10 +642,28 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     if (now.style.getPropertyValue('--lyr-h') !== value) now.style.setProperty('--lyr-h', value)
   }
 
+  /** A card made anew while the page is open goes on where the one before it was */
+  private resume() {
+    if (this.resumed) return
+    this.resumed = true
+    if (!kept || Date.now() - kept.at > KEEP_MS || this.config?.solo) return
+    // The big player came from somewhere; its way back stays
+    this.view = kept.view
+    this.from = kept.from
+    this.queueFrom = kept.queueFrom
+    this.nowFrom = kept.nowFrom
+    this.detail = kept.detail
+    this.query = kept.query
+    this.results = kept.results
+  }
+
   protected updated() {
     if (!this.hass || !this.config) return
     this.setAttribute('nav', this.config.nav_position ?? 'bottom')
     const solo = !!this.config.solo
+    if (!solo) {
+      kept = { view: this.view, from: this.from, queueFrom: this.queueFrom, nowFrom: this.nowFrom, detail: this.detail, query: this.query, results: this.results, at: Date.now() }
+    }
     if (!solo) this.measure()
     const shown = `${this.view}|${this.detail?.item.uri ?? ''}`
     if (shown !== this.shown) {
