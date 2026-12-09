@@ -237,6 +237,8 @@ export interface StrategyConfig extends Look {
   device_cards?: boolean
   /** The house above the climate page's rooms: average, coldest and warmest room, rooms below target (default true) */
   climate_overview?: boolean
+  /** The last day of every room beneath the house on the climate page (default true) */
+  climate_trend?: boolean
   title?: string
   /** Only these areas (e.g. a dashboard for one room) */
   areas?: string[]

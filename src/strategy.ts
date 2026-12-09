@@ -273,6 +273,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       // The rooms by floor in one card, as compact cards or a list: the thermostat, the room's humidity, the window
       roomsCard: (groups: { title?: string; rooms: { area: AreaRegistryEntry; entities: HassEntity[] }[] }[]): Card => ({
         type: 'custom:ad-climate-rooms', ...look, ...(config.climate_overview === false ? { overview: false } : {}),
+        ...(config.climate_trend === false ? { trend: false } : {}),
         groups: groups.map(g => ({
           ...(g.title ? { title: g.title } : {}),
           rooms: g.rooms.map(({ area, entities }) => ({

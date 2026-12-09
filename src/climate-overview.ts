@@ -1,7 +1,7 @@
 // The house at a glance above the climate page's rooms: the average temperature and humidity indoors, every room
 // on one scale against a comfortable band, the coldest and the warmest room, and the rooms that stay below what
 // their thermostat is set to. Worked out from the rooms the page shows, nothing to set up.
-import { roomSummary } from './model'
+import { ELSEWHERE, roomSummary } from './model'
 import { domainOf } from './presentation'
 import type { HassEntity, HomeAssistant } from './types'
 
@@ -13,6 +13,8 @@ export interface OverviewRoom {
   humidity?: number
   /** What the room's thermostat heats to, when it heats */
   target?: number
+  /** The sensor whose statistics tell how warm the room was through the day */
+  sensor?: string
 }
 
 export interface ClimateOverview {
@@ -69,11 +71,13 @@ export function climateOverview(hass: HomeAssistant, rooms: { area: string; path
     if (temperature === undefined) continue
     unit = summary.temperature?.unit ?? String(climates[0]?.attributes.temperature_unit ?? unit)
     const target = heatingTarget(climates)
+    const sensor = trendSensor(hass, entities, summary.temperature?.entity, temperature)
     list.push({
       area: room.area, name: area?.name ?? room.area, ...(room.path ? { path: room.path } : {}),
       temperature,
       ...(summary.humidity ? { humidity: summary.humidity.value } : {}),
       ...(target !== undefined ? { target } : {}),
+      ...(sensor ? { sensor } : {}),
     })
   }
   if (list.length < 2) return undefined
@@ -90,6 +94,25 @@ export function climateOverview(hass: HomeAssistant, rooms: { area: string; path
     behind: byTemperature.filter(r => r.target !== undefined && r.temperature < r.target - BEHIND),
     comfort: /F/.test(unit) ? COMFORT_F : COMFORT_C,
   }
+}
+
+/** Not the room's air: a device's own chip, what a thermostat regulates to, a battery */
+const NOT_ROOM = /device_temp|ger(a|ä)tetemp|geregelt|regulated|batter|cpu|chip|soc_temp/i
+
+/**
+ * The room's temperature sensor that HA keeps statistics for: the one the room shows when that is a sensor, else
+ * of the room's sensors (not the fridge, not outside, not a device's own temperature) the one that reads closest to
+ * what the room shows. A thermostat's own reading is an attribute without statistics.
+ */
+function trendSensor(hass: HomeAssistant, entities: HassEntity[], shown: HassEntity | undefined, value: number): string | undefined {
+  const measured = (e: HassEntity) => domainOf(e.entity_id) === 'sensor' && e.attributes.device_class === 'temperature' && !!e.attributes.state_class
+  if (shown && measured(shown)) return shown.entity_id
+  const candidates = entities.filter(e => measured(e) && !hass.entities[e.entity_id]?.entity_category &&
+    !ELSEWHERE.test(`${e.entity_id} ${e.attributes.friendly_name ?? ''}`) && !NOT_ROOM.test(`${e.entity_id} ${e.attributes.friendly_name ?? ''}`))
+    .map(e => ({ e, off: Math.abs(Number(e.state) - value) }))
+    .filter(c => Number.isFinite(c.off))
+    .sort((a, b) => a.off - b.off)
+  return candidates[0]?.e.entity_id
 }
 
 /** Where a value sits on the scale, 0–100: the comfortable band in the middle, widened to every room */

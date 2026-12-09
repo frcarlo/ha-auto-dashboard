@@ -345,7 +345,7 @@ function climateReading(climates: HassEntity[], attribute: string, unit: string)
 }
 
 /** Words for a sensor that sits in an appliance or outdoors */
-const ELSEWHERE = /k(ü|ue|u)hlschrank|gefrier|tiefk(ü|ue|u)hl|fridge|freezer|refrigerator|au(ß|ss)en|outdoor|outside/i
+export const ELSEWHERE = /k(ü|ue|u)hlschrank|gefrier|tiefk(ü|ue|u)hl|fridge|freezer|refrigerator|au(ß|ss)en|outdoor|outside/i
 
 /**
  * The room's temperature and humidity: the sensors picked for the area in HA, else what the thermostat measures,

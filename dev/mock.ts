@@ -7,7 +7,7 @@ const defs: Def[] = [
   ['light.wohnzimmer_decke', 'on', { friendly_name: 'Wohnzimmer Decke', brightness: 180, supported_color_modes: ['brightness'] }, 'wohnzimmer'],
   ['light.wohnzimmer_stehlampe', 'off', { friendly_name: 'Stehlampe', supported_color_modes: ['color_temp'] }, 'wohnzimmer'],
   ['climate.wohnzimmer', 'heat', { friendly_name: 'Wohnzimmer Thermostat', current_temperature: 21.4, temperature: 22, hvac_action: 'heating', target_temp_step: 0.5 }, 'wohnzimmer'],
-  ['sensor.wohnzimmer_temperatur', '21.3', { friendly_name: 'Wohnzimmer Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }, 'wohnzimmer'],
+  ['sensor.wohnzimmer_temperatur', '21.3', { friendly_name: 'Wohnzimmer Temperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, 'wohnzimmer'],
   ['sensor.wohnzimmer_luftfeuchte', '48', { friendly_name: 'Wohnzimmer Luftfeuchte', device_class: 'humidity', unit_of_measurement: '%' }, 'wohnzimmer'],
   ['sensor.wohnzimmer_co2', '612', { friendly_name: 'Wohnzimmer CO2', device_class: 'carbon_dioxide', unit_of_measurement: 'ppm' }, 'wohnzimmer'],
   ['binary_sensor.wohnzimmer_fenster', 'on', { friendly_name: 'Wohnzimmer Fenster', device_class: 'window' }, 'wohnzimmer'],
@@ -25,7 +25,7 @@ const defs: Def[] = [
 
   ['light.kuche', 'off', { friendly_name: 'Küche Licht', supported_color_modes: ['brightness'] }, 'kuche'],
   ['light.kuche_theke', 'off', { friendly_name: 'Küche Theke', supported_color_modes: ['onoff'] }, 'kuche'],
-  ['sensor.kuche_temperatur', '20.1', { friendly_name: 'Küche Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }, 'kuche'],
+  ['sensor.kuche_temperatur', '20.1', { friendly_name: 'Küche Temperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, 'kuche'],
   ['binary_sensor.kuche_fenster', 'off', { friendly_name: 'Küche Fenster', device_class: 'window' }, 'kuche'],
   ['media_player.kuche_radio', 'paused', { friendly_name: 'Küche Radio', app_name: 'Radio Bremen', supported_features: 16417 }, 'kuche'],
   ['switch.kuche_kaffee', 'on', { friendly_name: 'Kaffeemaschine', device_class: 'outlet' }, 'kuche'],
@@ -50,6 +50,8 @@ const defs: Def[] = [
 
   ['light.bad', 'off', { friendly_name: 'Bad Spiegel', supported_color_modes: ['onoff'] }, 'bad'],
   ['climate.bad', 'off', { friendly_name: 'Bad Heizung', current_temperature: 19.8, temperature: 21 }, 'bad'],
+  ['sensor.bad_temperatur', '19.8', { friendly_name: 'Bad Temperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, 'bad'],
+  ['sensor.bad_schalter_device_temperature', '31.5', { friendly_name: 'Bad Schalter Gerätetemperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, 'bad'],
   ['sensor.bad_luftfeuchte', '71', { friendly_name: 'Bad Luftfeuchte', device_class: 'humidity', unit_of_measurement: '%' }, 'bad'],
 
   ['light.buro_keller', 'on', { friendly_name: 'Büro Keller Schreibtisch', brightness: 255, supported_color_modes: ['brightness'] }, 'buro_keller'],
@@ -566,7 +568,7 @@ const deviceDefs: DeviceDef[] = [
         window_manager: { window_state: 'off', window_auto_state: 'unavailable' }, safety_manager: { safety_state: 'off' },
         specific_states: { temperature_slope: 0.39 },
       }],
-      ['sensor.vthermostat_schlafzimmer_ema_temperatur', '18.3', { friendly_name: 'Heizung EMA-Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }],
+      ['sensor.vthermostat_schlafzimmer_ema_temperatur', '18.3', { friendly_name: 'Heizung EMA-Temperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }],
       ['sensor.vthermostat_schlafzimmer_geregelte_temperatur', '23.0', { friendly_name: 'Heizung Geregelte Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }],
       ['switch.vthermostat_schlafzimmer_follow_underlying_temp_change', 'on', { friendly_name: 'Heizung Follow underlying temp change' }],
     ],
@@ -1250,6 +1252,26 @@ function statistics(msg: Record<string, unknown>, states: Record<string, { state
     return out
   }
   const out: Record<string, { start: number; end: number; mean: number }[]> = {}
+  // A room's day in five-minute means: cooler at night, the heating catching up in the morning, ending at now
+  if (msg.period === '5minute') {
+    for (const id of msg.statistic_ids as string[]) {
+      const now = Number(states[id]?.state)
+      if (!Number.isFinite(now)) continue
+      const seed = [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 7
+      const count = Math.floor((Date.now() - start) / 300_000)
+      const at = (time: number) => {
+        const h = new Date(time).getHours() + new Date(time).getMinutes() / 60
+        const night = h < 6 ? -1.6 - (h / 6) * 0.6 : h < 8 ? -2.2 + (h - 6) * 1.1 : h > 22 ? -(h - 22) * 0.8 : 0
+        return night + 0.35 * Math.sin((h + seed) / 2.1) + (seed - 3) * 0.12
+      }
+      const shift = now - at(Date.now())
+      out[id] = Array.from({ length: count }, (_, i) => {
+        const t0 = start + i * 300_000
+        return { start: t0, end: t0 + 300_000, mean: Math.round((at(t0) + shift) * 100) / 100 }
+      })
+    }
+    return out
+  }
   for (const id of msg.statistic_ids as string[]) {
     const now = Number(states[id]?.state)
     if (!Number.isFinite(now)) continue

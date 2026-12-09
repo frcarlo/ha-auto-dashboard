@@ -1,7 +1,7 @@
 // The climate page's rooms, by floor: as compact cards side by side, or as a list with one line per room, which
 // shows the whole house at a glance. A switch at the top picks the view; each device remembers it. Above the rooms,
 // the house: its average indoors, every room on one scale against a comfortable band, the coldest and the warmest
-// room and the rooms that stay below their target.
+// room and the rooms that stay below their target. Beneath it the last day of every room on one chart.
 import { css, html, nothing } from 'lit'
 import { repeat } from 'lit/directives/repeat.js'
 import { BaseCard, type BaseConfig } from './base'
@@ -23,6 +23,8 @@ interface ClimateRoomsConfig extends BaseConfig {
   groups: { title?: string; rooms: ClimateRoomEntry[] }[]
   /** The house above the rooms (default true) */
   overview?: boolean
+  /** The last day of every room beneath the house (default true) */
+  trend?: boolean
 }
 
 /** Dots closer than this (in % of the scale) stack instead of covering each other */
@@ -61,6 +63,7 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
 
     /* The house: the average on the left, what stands out on the right, the scale across the whole width beneath */
     .house { padding: 16px 18px 14px; margin-bottom: 16px; container-type: inline-size; }
+    .trend { margin: -4px 0 16px; }
     .top { display: flex; align-items: flex-end; gap: 12px 28px; flex-wrap: wrap; }
     .avg { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .avg .lbl { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
@@ -130,9 +133,11 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
     return 12
   }
 
-  /** The rooms watch their own entities; this card only lays them out */
+  /** The rooms watch their own entities; the house above them follows their thermostats and sensors */
   protected watched() {
-    return []
+    if (this.config!.overview === false) return []
+    return this.config!.groups.flatMap(g => g.rooms).filter(r => !r.outdoor).flatMap(r => r.entities)
+      .filter(id => id.startsWith('climate.') || id.startsWith('sensor.'))
   }
 
   private setView(view: View) {
@@ -224,6 +229,18 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
       </section>`
   }
 
+  /** The rooms with a sensor HA keeps statistics for, the coldest in focus */
+  private renderTrend(o: ClimateOverview) {
+    const c = this.config!
+    const rooms = o.rooms.filter(r => r.sensor).map(r => ({ area: r.area, name: r.name, sensor: r.sensor!, temperature: r.temperature }))
+    if (rooms.length < 2) return nothing
+    const config = {
+      type: 'custom:ad-climate-trend', rooms, comfort: o.comfort, unit: o.unit, focus: o.coldest.area,
+      ...(c.theme ? { theme: c.theme } : {}), ...(c.glass ? { glass: true } : {}), ...(c.primary_color ? { primary_color: c.primary_color } : {}),
+    }
+    return html`<ad-climate-trend class="trend" .hass=${this.hass} .config=${config}></ad-climate-trend>`
+  }
+
   protected render() {
     const groups = this.config!.groups.filter(g => g.rooms.length)
     const overview = this.config!.overview === false ? undefined : climateOverview(this.hass!, groups.flatMap(g => g.rooms))
@@ -232,6 +249,7 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
       <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`
     return html`
       ${overview ? this.renderOverview(overview) : nothing}
+      ${overview && this.config!.trend !== false ? this.renderTrend(overview) : nothing}
       <div class="bar"><div class="seg" role="group" aria-label=${t(this.hass, 'climate.view')}>
         ${button('tiles', 'mdi:view-grid-outline', t(this.hass, 'climate.tiles'))}
         ${button('list', 'mdi:format-list-bulleted', t(this.hass, 'climate.list'))}
