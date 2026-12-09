@@ -19,6 +19,8 @@ import { applianceEntities } from '../appliances'
 import type { ApiEvent } from '../calendar'
 import type { HassEntity, HomeAssistant, StatusChip } from '../types'
 import { scrollRow } from '../scroll-row'
+import { isListTimer, refreshTimers, withVoiceTimers } from '../timer-lists'
+import { durationLabel } from './timers'
 
 interface StatusBarConfig extends BaseConfig {
   hide_domains?: string[]
@@ -142,23 +144,45 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
   }
 
-  /** A timer of the list, with pause or resume and cancel for timer helpers; a satellite's timer only opens */
+  /**
+   * A timer of the list: a timer helper with pause or resume and cancel; a timer set by voice with pause or resume,
+   * one more minute and cancel, once it rang with a button to clear it; a satellite's next timer only opens
+   */
   private timerRow(e: HassEntity, area?: string) {
     const left = timerLeft(e, this.now)
     const paused = e.state === 'paused'
     const helper = domainOf(e.entity_id) === 'timer'
-    const name = shortName(entityName(e), area)
+    const voice = isListTimer(e)
+    const done = voice && e.state === 'finished'
+    const duration = Number(e.attributes.created_duration)
+    const name = voice && !e.attributes.friendly_name
+      ? t(this.hass, 'timer.unnamed', { duration: Number.isFinite(duration) ? durationLabel(duration * 1000) : '' }).trim()
+      : shortName(entityName(e), area)
     const act = (service: string) => (ev: Event) => { ev.stopPropagation(); this.call('timer', service, e.entity_id) }
-    return html`<div class="item timer" role="button" tabindex="0" @click=${() => this.moreInfo(e.entity_id)}
+    // A timer of a list is switched through its list, by its id; the list is asked again right after
+    const listAct = (service: string, data: Record<string, unknown> = {}) => (ev: Event) => {
+      ev.stopPropagation()
+      void this.call('timer_list', service, e.entity_id, { timer_id: e.attributes.timer_id, ...data })
+        ?.then(() => { refreshTimers(e.entity_id); this.requestUpdate() }, () => refreshTimers(e.entity_id))
+    }
+    const button = (icon: string, label: string, click: (ev: Event) => void) =>
+      html`<button class="act" @click=${click} aria-label=${label} title=${label}><ha-icon icon=${icon}></ha-icon></button>`
+    const status = done ? t(this.hass, 'timer.done') : `${left !== undefined ? this.countdown(left) : ''}${paused ? ` · ${t(this.hass, 'timer.paused')}` : ''}`
+    return html`<div class="item timer ${done ? 'done' : ''}" role="button" tabindex="0" @click=${() => this.moreInfo(e.entity_id)}
       @keydown=${(ev: KeyboardEvent) => (ev.key === 'Enter' || ev.key === ' ') && this.moreInfo(e.entity_id)}>
-      <ha-icon icon=${paused ? 'mdi:timer-pause-outline' : ICONS.timers}></ha-icon>
+      <ha-icon icon=${done ? 'mdi:timer-alert-outline' : paused ? 'mdi:timer-pause-outline' : ICONS.timers}></ha-icon>
       <span>${name}</span>
       ${area && area !== name ? html`<span class="a">${area}</span>` : nothing}
-      <span class="s">${left !== undefined ? this.countdown(left) : ''}${paused ? ` · ${t(this.hass, 'timer.paused')}` : ''}</span>
+      <span class="s">${status}</span>
       ${helper && this.canControl(e.entity_id) ? html`
-        <button class="act" @click=${act(paused ? 'start' : 'pause')} aria-label=${t(this.hass, paused ? 'timer.resume' : 'timer.pause')}>
-          <ha-icon icon=${paused ? 'mdi:play' : 'mdi:pause'}></ha-icon></button>
-        <button class="act" @click=${act('cancel')} aria-label=${t(this.hass, 'timer.cancel')}><ha-icon icon="mdi:close"></ha-icon></button>` : nothing}
+        ${button(paused ? 'mdi:play' : 'mdi:pause', t(this.hass, paused ? 'timer.resume' : 'timer.pause'), act(paused ? 'start' : 'pause'))}
+        ${button('mdi:close', t(this.hass, 'timer.cancel'), act('cancel'))}` : nothing}
+      ${voice && this.canControl(e.entity_id) ? done
+        ? button('mdi:close', t(this.hass, 'timer.remove'), listAct('remove_timer'))
+        : html`
+          ${button(paused ? 'mdi:play' : 'mdi:pause', t(this.hass, paused ? 'timer.resume' : 'timer.pause'), listAct(paused ? 'unpause_timer' : 'pause_timer'))}
+          ${button('mdi:plus', t(this.hass, 'timer.add_minute'), listAct('add_time', { duration: '00:01:00' }))}
+          ${button('mdi:close', t(this.hass, 'timer.cancel'), listAct('cancel_timer'))}` : nothing}
     </div>`
   }
 
@@ -210,6 +234,7 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     .more { all: unset; align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 12px; cursor: pointer; font-size: var(--ad-fs-s); color: rgb(var(--ad-primary)); }
     .more:hover { background: rgba(var(--ad-primary), 0.1); }
     .item.timer .s { font-variant-numeric: tabular-nums; }
+    .item.timer.done > ha-icon, .item.timer.done .s { color: rgb(var(--ad-warning)); opacity: 1; }
     .item .act { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 15px; cursor: pointer; background: rgba(var(--ad-on-surface), 0.08); }
     .item .act:hover { background: rgba(var(--ad-on-surface), 0.14); }
     .item .act ha-icon { --mdc-icon-size: 16px; opacity: 1; }
@@ -423,7 +448,9 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
   protected render() {
     const { hide_labels: labels, hide_entities: hidden, areas } = this.config!
     const hide = hideOf(this.config!)
-    const items = homeStatus(allEntities(this.hass!, hide, areas), batteryEntities(this.hass!, areas, labels, hidden), unavailableDevices(this.hass!, hide, areas), { presence: !!this.config!.presence })
+    // Timers set by voice, each on its own
+    const entities = withVoiceTimers(this.hass!, allEntities(this.hass!, hide, areas), Date.now(), () => this.requestUpdate())
+    const items = homeStatus(entities, batteryEntities(this.hass!, areas, labels, hidden), unavailableDevices(this.hass!, hide, areas), { presence: !!this.config!.presence })
       .filter(item => !this.config!.hide_chips?.includes(item.key))
     const school = this.config!.schools?.length ? schoolNotes(this.hass!, this.config!.schools, Date.now()) : undefined
     const openSchool = school && (this.open === 'cancelled' || this.open === 'changed') ? school[this.open] : undefined
@@ -447,7 +474,8 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
             <ha-icon icon=${ICONS[item.key]}></ha-icon>
             ${item.key === 'presence' ? nothing : html`<span class="n">${item.entities.length}</span>`}
             <span class="l">${t(this.hass, `status.${item.key}`)}${item.key === 'timers' && timerLeft(item.entities[0]!, this.now) !== undefined
-              ? html` · <span class="clock">${this.countdown(timerLeft(item.entities[0]!, this.now)!)}</span>` : nothing}</span>
+              ? html` · <span class="clock">${isListTimer(item.entities[0]!) && item.entities[0]!.state === 'finished'
+                ? t(this.hass, 'timer.done') : this.countdown(timerLeft(item.entities[0]!, this.now)!)}</span>` : nothing}</span>
           </button>`)
         : school || events.length ? nothing : html`<span class="chip quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="l">${t(this.hass, 'all_quiet')}</span></span>`}
       </div>

@@ -472,6 +472,13 @@ const deviceDefs: DeviceDef[] = [
       ['sensor.trockner_energie', '597600', { friendly_name: 'Trockner Energie', device_class: 'energy', state_class: 'total_increasing', unit_of_measurement: 'Wh' }],
     ],
   },
+  // The kitchen's wall tablet as a voice satellite: its timer list (HA 2026.12) and its older "next timer" sensor
+  {
+    id: 'dev-wandtablet', name: 'Wandtablet', model: 'SM-X200', area: 'kuche', platform: 'esphome', entities: [
+      ['timer_list.kuche_wandtablet_timer', '1', { friendly_name: 'Wandtablet Timer', supported_features: 63 }],
+      ['sensor.kuche_wandtablet_vs_next_timer', new Date(Date.now() + 420_000).toISOString(), { friendly_name: 'Wandtablet Next timer', device_class: 'timestamp' }],
+    ],
+  },
   // A coffee machine and a robot vacuum: many settings each, so each becomes one device card on its room page
   {
     id: 'dev-kaffee', name: 'Kaffeemaschine', model: 'EQ.700', area: 'kuche', platform: 'home_connect', entities: [
@@ -809,6 +816,10 @@ export function createHass(dark: boolean): HomeAssistant {
     },
     callWS: async <T,>(msg: Record<string, unknown>) => {
       if (String(msg.type).startsWith('calendar/event/')) return calendarCommand(msg) as T
+      if (msg.type === 'call_service' && msg.domain === 'timer_list' && msg.service === 'get_timers') {
+        const id = String((msg.target as { entity_id?: string } | undefined)?.entity_id)
+        return { context: {}, response: { [id]: { timers: id === 'timer_list.kuche_wandtablet_timer' ? voiceTimerStore.map(t => ({ ...t })) : [] } } } as T
+      }
       if (msg.type === 'call_service' && msg.domain === 'music_assistant') return { context: {}, response: musicResponse(msg, latest ?? states) } as T
       if (msg.type === 'media_player/browse_media' && msg.entity_id === 'media_player.wohnzimmer_sonos_raw') {
         await new Promise(r => setTimeout(r, 300))
@@ -893,6 +904,30 @@ export function createHass(dark: boolean): HomeAssistant {
 /** The newest fake states, for the queue */
 let latest: Record<string, HassEntity> | undefined
 
+/** The wall tablet's voice timers: pizza running, one without a name paused, the eggs just rang */
+const voiceTimerStore: Record<string, unknown>[] = [
+  { timer_id: 'v1', name: 'Pizza', status: 'active', created_duration: 900, finishes_at: new Date(Date.now() + 420_000).toISOString(), paused_remaining: null, ended_at: null, remaining: 420 },
+  { timer_id: 'v2', name: null, status: 'paused', created_duration: 600, finishes_at: null, paused_remaining: 312, ended_at: null, remaining: 312 },
+  { timer_id: 'v3', name: 'Eier', status: 'finished', created_duration: 420, finishes_at: null, paused_remaining: null, ended_at: new Date(Date.now() - 60_000).toISOString(), remaining: 0 },
+]
+
+/** What the timer list's actions do to the store */
+function voiceTimerAction(service: string, data: Record<string, any>) {
+  const t = voiceTimerStore.find(x => x.timer_id === data.timer_id)
+  if (!t) return
+  const left = () => t.status === 'active' ? Math.max(0, (Date.parse(String(t.finishes_at)) - Date.now()) / 1000) : Number(t.paused_remaining ?? 0)
+  if (service === 'pause_timer') Object.assign(t, { status: 'paused', paused_remaining: left(), finishes_at: null })
+  if (service === 'unpause_timer') Object.assign(t, { status: 'active', finishes_at: new Date(Date.now() + left() * 1000).toISOString(), paused_remaining: null })
+  if (service === 'add_time') {
+    const [h = 0, m = 0, sec = 0] = String(data.duration).split(':').map(Number)
+    const add = h * 3600 + m * 60 + sec
+    if (t.status === 'active') t.finishes_at = new Date(Date.parse(String(t.finishes_at)) + add * 1000).toISOString()
+    else t.paused_remaining = Number(t.paused_remaining ?? 0) + add
+  }
+  if (service === 'cancel_timer') Object.assign(t, { status: 'cancelled', ended_at: new Date().toISOString() })
+  if (service === 'remove_timer') voiceTimerStore.splice(voiceTimerStore.indexOf(t), 1)
+}
+
 /** Music Assistant's services that answer: library, search, queue */
 async function musicResponse(msg: Record<string, any>, states: Record<string, HassEntity>) {
   await new Promise(r => setTimeout(r, 250))
@@ -959,6 +994,11 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
       if (service === 'start') { state = 'active'; attributes.finishes_at = new Date(Date.now() + left).toISOString() }
       if (service === 'pause') { state = 'paused'; attributes.remaining = clock(left); delete attributes.finishes_at }
       if (service === 'cancel') { state = 'idle'; delete attributes.finishes_at; attributes.remaining = attributes.duration }
+    }
+    // A timer list's actions name the timer; the list's state is how many run
+    if (domain === 'timer_list') {
+      voiceTimerAction(service, data)
+      state = String(voiceTimerStore.filter(t => t.status === 'active').length)
     }
     if (domain === 'light' && data.brightness_pct) { state = 'on'; attributes.brightness = Math.round(data.brightness_pct * 2.55) }
     if (domain === 'light' && service === 'turn_on' && !attributes.brightness) attributes.brightness = 255

@@ -2,6 +2,7 @@
 import type { AreaRegistryEntry, FloorRegistryEntry, GroupKey, HassEntity, HomeAssistant, RoomSettings, StrategyConfig, StatusChip, EventKey } from './types'
 import { OPENING_CLASSES, deviceClassOf, domainOf, entityName, isActive } from './presentation'
 import { speakerTwins, withTwin } from './twins'
+import { isListTimer, listTimerLeft } from './timer-lists'
 
 export const HIDE_LABEL = 'ad_hide'
 /** Switches with this label switch on a single tap, without asking */
@@ -436,11 +437,13 @@ const hms = (text: unknown) => {
 const NEXT_TIMER = /(^|[\s_.])(next_timer|nächster[\s_]timer)([\s_.]|$)|next timer/i
 
 /**
- * What is left of a countdown, in milliseconds: a timer helper that runs or waits paused, or a voice
- * satellite's next timer still ahead. Undefined for anything that is no running countdown.
+ * What is left of a countdown, in milliseconds: a timer helper that runs or waits paused, a timer of a voice
+ * satellite's timer list (0 once it rang), or a satellite's next timer still ahead. Undefined for anything that is
+ * no running countdown.
  */
 export function timerLeft(e: HassEntity, now = Date.now()): number | undefined {
   const domain = domainOf(e.entity_id)
+  if (isListTimer(e)) return listTimerLeft({ status: e.state as never, ...e.attributes }, now)
   if (domain === 'timer') {
     if (e.state === 'active') {
       const end = Date.parse(String(e.attributes.finishes_at ?? ''))
