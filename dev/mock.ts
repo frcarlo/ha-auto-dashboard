@@ -737,6 +737,9 @@ export function createHass(dark: boolean): HomeAssistant {
       entities[entity_id] = { entity_id, device_id: d.id, platform: platform ?? d.platform, labels: [], ...(translationKey ? { translation_key: translationKey } : {}) }
     }
   }
+  // Mia's school has no WebUntis: her timetable is a calendar typed in by hand, in the children's room
+  states['calendar.stundenplan_mia'] = { ...calendarState('calendar.stundenplan_mia', 'Stundenplan Mia'), last_changed: new Date(Date.now() - 20 * 60_000).toISOString() }
+  entities['calendar.stundenplan_mia'] = { entity_id: 'calendar.stundenplan_mia', area_id: 'kinderzimmer', labels: [] }
   // A speaker twice: Music Assistant's player and Sonos' own, which plays a story from the Sonos app
   devices['dev-ma-wohnzimmer'] = { id: 'dev-ma-wohnzimmer', name: 'Wohnzimmer', model: 'Sonos One', area_id: 'wohnzimmer', identifiers: [['music_assistant', 'RINCON_48A6B8DD8E0001400']] }
   devices['dev-sonos-wohnzimmer'] = { id: 'dev-sonos-wohnzimmer', name: 'Wohnzimmer', model: 'Sonos One', area_id: 'wohnzimmer', identifiers: [['sonos', 'RINCON_48A6B8DD8E0001400']] }
@@ -1145,8 +1148,43 @@ function calendarStore() {
     'calendar.frank_arbeit': [timed('Team-Meeting', 0, 9, 0, 60), timed('Kundentermin', 0, 14, 0, 90, { location: 'Duisburg' }), timed('Leni abholen', 0, 13, 15, 30), timed('Zahnarzt', 1, 8, 30, 45)],
     'calendar.leni_stundenplan': untisEvents('leni'),
     'calendar.tom_stundenplan': untisEvents('tom'),
+    'calendar.stundenplan_mia': handTimetable(),
   }
   return calendars
+}
+
+/** A timetable typed in by hand, without WebUntis: the main lesson every morning, then a few subjects, weekdays */
+function handTimetable(): MockEvent[] {
+  const days: [string, string, string][][] = [
+    [['09:55', '10:40', 'Englisch'], ['10:45', '11:30', 'Musik'], ['11:45', '12:30', 'Übstunde']],
+    [['09:55', '10:40', 'Religion'], ['10:45', '11:30', 'Englisch']],
+    [['10:45', '11:30', 'Übstunde'], ['11:45', '12:30', 'Spielturnen']],
+    [['10:45', '11:30', 'Eurythmie']],
+    [['09:55', '10:40', 'Englisch'], ['10:45', '11:30', 'Musik'], ['11:45', '13:20', 'Handarbeit']],
+  ]
+  const out: MockEvent[] = []
+  for (let offset = -7; offset <= 14; offset++) {
+    const d = new Date(); d.setDate(d.getDate() + offset)
+    const lessons = days[d.getDay() - 1]
+    if (!lessons) continue
+    const at = (hm: string) => { const t = new Date(d); const [h, m] = hm.split(':').map(Number); t.setHours(h!, m!, 0, 0); return t.toISOString() }
+    for (const [from, to, summary] of [['07:50', '09:40', 'Hauptunterricht'] as [string, string, string], ...lessons]) {
+      out.push({ uid: `mia-${offset}-${from}`, summary, start: { dateTime: at(from) }, end: { dateTime: at(to) }, location: summary === 'Spielturnen' ? 'Turnhalle' : '3. Klasse' })
+    }
+  }
+  return out
+}
+
+/** A calendar entity's own state: on during an event, with the current or next one's times */
+function calendarState(id: string, name: string) {
+  const now = Date.now()
+  const events = (calendarStore()[id] ?? []).filter(e => e.end.dateTime && Date.parse(e.end.dateTime) > now).sort((a, b) => Date.parse(a.start.dateTime!) - Date.parse(b.start.dateTime!))
+  const e = events[0]
+  const local = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00` }
+  return {
+    entity_id: id, state: e && Date.parse(e.start.dateTime!) <= now ? 'on' : 'off',
+    attributes: { friendly_name: name, ...(e ? { message: e.summary, all_day: false, start_time: local(e.start.dateTime), end_time: local(e.end.dateTime), location: e.location ?? '' } : {}) },
+  }
 }
 
 /** HA's calendar/event/create, update and delete, on the harness calendars */

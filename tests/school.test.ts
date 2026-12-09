@@ -35,12 +35,40 @@ const events = [
 describe('school', () => {
   it('finds each pupil from the Untis entities by translation key, named by first name', () => {
     const hass = createHass(true)
-    const [leni, tom] = findSchools(hass)
+    const [leni, mia, tom] = findSchools(hass)
     expect(leni).toMatchObject({ name: 'Leni', area: 'kinderzimmer', timetable: 'calendar.leni_stundenplan', next: 'sensor.leni_nachste_stunde', cancelled_tomorrow: 'sensor.leni_ausfalle_morgen' })
     expect(leni!.entities).toHaveLength(11)
     expect(tom!.name).toBe('Tom')
+    // A timetable typed in by hand as a calendar of its own counts as a pupil too
+    expect(mia).toEqual({ name: 'Mia', area: 'kinderzimmer', timetable: 'calendar.stundenplan_mia', entities: ['calendar.stundenplan_mia'] })
     expect(findSchools(hass, { domains: ['school'] })).toEqual([])
     expect(findSchools(hass, {}, ['kuche'])).toEqual([])
+  })
+
+  it('takes a calendar named for a pupil\'s timetable as their school, in the room named for them', () => {
+    const hass = hassWith({
+      'calendar.stundenplan_leni': { state: 'off', attributes: { friendly_name: 'Stundenplan Leni' } },
+      'calendar.timetable_for_tom': { state: 'off', attributes: { friendly_name: 'Timetable for Tom' } },
+      'calendar.familie': { state: 'off', attributes: { friendly_name: 'Familie' } },
+      'calendar.stundenplanung': { state: 'off', attributes: { friendly_name: 'Stundenplanung' } },
+    })
+    hass.entities = Object.fromEntries(Object.keys(hass.states).map(id => [id, { entity_id: id, labels: [] }]))
+    hass.areas = { zimmer_leni: { area_id: 'zimmer_leni', name: 'Zimmer Leni' }, lenis_bad: { area_id: 'lenis_bad', name: 'Lenisbad' } }
+    expect(findSchools(hass)).toEqual([
+      { name: 'Leni', area: 'zimmer_leni', timetable: 'calendar.stundenplan_leni', entities: ['calendar.stundenplan_leni'] },
+      { name: 'Tom', timetable: 'calendar.timetable_for_tom', entities: ['calendar.timetable_for_tom'] },
+    ])
+    expect(findSchools(hass, { domains: ['school'] })).toEqual([])
+  })
+
+  it('reads the school day of a timetable calendar from the lesson it is in or the next one', () => {
+    const own: School = { name: 'Leni', timetable: 'calendar.plan', entities: ['calendar.plan'] }
+    const day = (state: string, start?: string) =>
+      schoolDay(hassWith({ 'calendar.plan': { state, attributes: start ? { start_time: start } : {} } }), own, NOW)
+    expect(day('on', '2026-11-09 15:30:00')).toEqual({ kind: 'today', date: new Date(2026, 10, 9).getTime() })
+    expect(day('off', '2026-11-10 07:50:00')).toEqual({ kind: 'tomorrow', date: new Date(2026, 10, 10).getTime() })
+    expect(day('off', '2026-11-12 07:50:00')).toEqual({ kind: 'later', date: new Date(2026, 10, 12).getTime() })
+    expect(day('off')).toBeUndefined()
   })
 
   it('shows today until school is out, then the day of the next lesson', () => {

@@ -65,8 +65,32 @@ export function findSchools(hass: HomeAssistant, hide: Hide = {}, areaIds?: stri
       entities: ids,
     })
   }
-  return found.sort((a, b) => a.name.localeCompare(b.name))
+  return [...found, ...calendarSchools(hass, visible, found)].sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** A calendar named for a pupil's timetable: "Stundenplan Leni", "Timetable Tom" */
+const TIMETABLE = /^\s*(?:stundenplan|timetable|school|schule)\s+(?:von\s+|for\s+|of\s+)?(.+?)\s*$/i
+
+/**
+ * Pupils without WebUntis whose timetable is a calendar of its own, filled in by hand: named "Stundenplan Leni",
+ * each lesson an event, the room as its place. The pupil's room is the calendar's area, else the room named for
+ * them ("Zimmer Leni").
+ */
+function calendarSchools(hass: HomeAssistant, visible: Set<string>, untis: School[]): School[] {
+  const out: School[] = []
+  for (const e of Object.values(hass.states)) {
+    if (!e.entity_id.startsWith('calendar.') || !visible.has(e.entity_id)) continue
+    const name = String(e.attributes.friendly_name ?? '').match(TIMETABLE)?.[1]
+    if (!name || untis.some(s => s.name.toLowerCase() === name.toLowerCase())) continue
+    const word = new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu')
+    const area = entityAreaId(hass, e.entity_id) ?? Object.values(hass.areas).find(a => word.test(a.name))?.area_id
+    out.push({ name, ...(area ? { area } : {}), timetable: e.entity_id, entities: [e.entity_id] })
+  }
+  return out
+}
+
+/** A calendar's "2026-12-10 07:50:00" as a time */
+const calendarTime = (value: unknown) => (typeof value === 'string' ? time(value.replace(' ', 'T')) : undefined)
 
 /** A lesson as the card shows it */
 export interface Lesson {
@@ -175,6 +199,15 @@ export type DayKind = 'today' | 'tomorrow' | 'later'
 /** Which day the card is about: today until school is out, then the day of the next lesson. */
 export function schoolDay(hass: HomeAssistant, school: School, now: number): { kind: DayKind; date: number } | undefined {
   const state = (id?: string) => (id ? time(hass.states[id]?.state) : undefined)
+  // A timetable that is only a calendar: it tells the lesson now, or the next one; that one's day is the day
+  if (!school.today_end && !school.next && !school.tomorrow_start && school.timetable) {
+    const calendar = hass.states[school.timetable]
+    const start = calendarTime(calendar?.attributes.start_time)
+    if (!calendar || (calendar.state !== 'on' && start === undefined)) return undefined
+    const date = calendar.state === 'on' ? midnight(now) : midnight(start!)
+    const tomorrow = midnight(midnight(now) + 36 * 3600_000)
+    return { kind: date === midnight(now) ? 'today' : date === tomorrow ? 'tomorrow' : 'later', date }
+  }
   const todayEnd = state(school.today_end)
   if (todayEnd !== undefined && todayEnd > now && sameDay(todayEnd, now)) return { kind: 'today', date: midnight(now) }
   const next = time(school.next ? hass.states[school.next]?.attributes.start : undefined) ?? state(school.tomorrow_start)

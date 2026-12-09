@@ -361,7 +361,7 @@ describe('groups by function and now playing', () => {
     expect(rows.map(r => [r.cards.map((c: Record<string, unknown>) => c.type), r.widths, r.align])).toEqual([
       [['custom:ad-weather', 'custom:ad-house-info'], [2, 1], undefined],
       [['custom:ad-now-playing', 'custom:ad-scenes'], undefined, 'center'],
-      [['custom:ad-school', 'custom:ad-school'], undefined, undefined],
+      [['custom:ad-school', 'custom:ad-school', 'custom:ad-school'], undefined, undefined],
     ])
     // Without scenes the row keeps the good-night and leaving buttons; without those too, now playing stands alone
     const top = async (config: Record<string, unknown>) => ((await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['scene'], ...config }, createHass(true)))
@@ -704,13 +704,13 @@ describe('calendar page', () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
     const home = cardsOf(views[0]!)
     const row = home.find(c => c.type === 'custom:ad-row' && c.cards.some((k: { type: string }) => k.type === 'custom:ad-school'))!
-    expect(row.cards.map((c: { school: { name: string }; path: string }) => [c.school.name, c.path])).toEqual([['Leni', 'area-kinderzimmer'], ['Tom', 'area-kinderzimmer']])
-    expect(home.find(c => c.type === 'custom:ad-status-bar')!.schools.map((s: { name: string }) => s.name)).toEqual(['Leni', 'Tom'])
+    expect(row.cards.map((c: { school: { name: string }; path: string }) => [c.school.name, c.path])).toEqual([['Leni', 'area-kinderzimmer'], ['Mia', 'area-kinderzimmer'], ['Tom', 'area-kinderzimmer']])
+    expect(home.find(c => c.type === 'custom:ad-status-bar')!.schools.map((s: { name: string }) => s.name)).toEqual(['Leni', 'Mia', 'Tom'])
     const room = cardsOf(views.find(v => v.path === 'area-kinderzimmer')!)
-    expect(room.filter(c => c.type === 'custom:ad-school').map(c => [c.school.name, c.full])).toEqual([['Leni', true], ['Tom', true]])
+    expect(room.filter(c => c.type === 'custom:ad-school').map(c => [c.school.name, c.full])).toEqual([['Leni', true], ['Mia', true], ['Tom', true]])
     // Under a heading like the room's other sections
     const sections = views.find(v => v.path === 'area-kinderzimmer')!.sections as { cards: Record<string, any>[] }[]
-    expect(sections.filter(s => s.cards.some(c => c.type === 'custom:ad-school')).map(s => s.cards[0]!.title)).toEqual(['Stundenplan', 'Stundenplan'])
+    expect(sections.filter(s => s.cards.some(c => c.type === 'custom:ad-school')).map(s => s.cards[0]!.title)).toEqual(['Stundenplan', 'Stundenplan', 'Stundenplan'])
     // The sensors are in the card, not tiles of their own
     expect(room.some(c => c.type === 'custom:ad-tile' && String(c.entity).includes('stunde'))).toBe(false)
     const calendar = cardsOf(views.find(v => v.path === 'calendar')!).find(c => c.type === 'custom:ad-calendar')!
@@ -734,7 +734,7 @@ describe('calendar page', () => {
     const home = cardsOf(views[0]!)
     expect(home.some(c => c.type === 'custom:ad-school' || (c.type === 'custom:ad-row' && c.cards.some((k: { type: string }) => k.type === 'custom:ad-school')))).toBe(false)
     expect(home.find(c => c.type === 'custom:ad-status-bar')!.schools).toBeUndefined()
-    expect(cardsOf(views.find(v => v.path === 'area-kinderzimmer')!).filter(c => c.type === 'custom:ad-school')).toHaveLength(2)
+    expect(cardsOf(views.find(v => v.path === 'area-kinderzimmer')!).filter(c => c.type === 'custom:ad-school')).toHaveLength(3)
   })
 
   it('takes the picked calendars, and drops the page with hide_domains or a user rule', async () => {
