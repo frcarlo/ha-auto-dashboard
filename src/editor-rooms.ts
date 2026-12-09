@@ -1,5 +1,6 @@
 // "Room pages" part of the editor: per room, hide and reorder groups and entities, and add own cards
 // at the top, the bottom or the end of a group. Changes go up as a patch of `rooms` and `hide_entities`.
+import { cardList } from './card-list'
 import { LitElement, css, html, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { t, type Key } from './i18n'
@@ -166,10 +167,10 @@ export class AdRoomSettings extends LitElement {
   }
 
   private setCards(value: unknown) {
-    const list = value === undefined || value === null || value === '' ? [] : Array.isArray(value) ? value : [value]
-    this.yamlError = !list.every(c => c && typeof c === 'object' && typeof (c as { type?: unknown }).type === 'string')
-    if (this.yamlError) return
-    this.setRoom({ cards: { ...(this.room.cards ?? {}), [this.slot]: list as Record<string, unknown>[] } })
+    const list = cardList(value)
+    this.yamlError = !list
+    if (!list) return
+    this.setRoom({ cards: { ...(this.room.cards ?? {}), [this.slot]: list } })
   }
 
   private renderCards() {

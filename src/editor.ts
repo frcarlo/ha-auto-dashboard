@@ -1,5 +1,6 @@
 // Config editor HA shows for this strategy in edit mode (pencil → "Edit dashboard").
 // Only admins can edit dashboards, so only admins reach it. Uses HA's theme variables to fit the dialog.
+import { cardList } from './card-list'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { cleanConfig, normalizeConfig } from './config'
@@ -853,10 +854,10 @@ export class AdStrategyEditor extends LitElement {
     const value = page?.cards?.[this.cardsSlot] ?? []
     const count = (p: OwnCardsPage) => (this.config.pages?.[p]?.cards?.top?.length ?? 0) + (this.config.pages?.[p]?.cards?.bottom?.length ?? 0)
     const set = (raw: unknown) => {
-      const list = raw === undefined || raw === null || raw === '' ? [] : Array.isArray(raw) ? raw : [raw]
-      this.cardsError = !list.every(c => c && typeof c === 'object' && typeof (c as { type?: unknown }).type === 'string')
-      if (this.cardsError) return
-      const cards = { ...(page?.cards ?? {}), [this.cardsSlot]: list as Record<string, unknown>[] }
+      const list = cardList(raw)
+      this.cardsError = !list
+      if (!list) return
+      const cards = { ...(page?.cards ?? {}), [this.cardsSlot]: list }
       this.change({ pages: { ...(this.config.pages ?? {}), [this.cardsPage]: { ...(page ?? {}), cards } } })
     }
     return this.field('', html`

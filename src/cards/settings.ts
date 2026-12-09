@@ -1,5 +1,6 @@
 // The user's own settings page: look, nav bar, face, pages and favorites, for this user only.
 // What the dashboard sets is the starting point; only what the user changes is stored (see personal.ts).
+import { cardList } from '../card-list'
 import { css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { BaseCard, type BaseConfig } from './base'
@@ -416,10 +417,10 @@ export class AdSettings extends BaseCard<SettingsConfig> {
     const value = page?.cards?.[this.cardsSlot] ?? []
     const count = (p: OwnCardsPage) => (d.pages?.[p]?.cards?.top?.length ?? 0) + (d.pages?.[p]?.cards?.bottom?.length ?? 0)
     const set = (raw: unknown, valid = true) => {
-      const list = raw === undefined || raw === null || raw === '' ? [] : Array.isArray(raw) ? raw : [raw]
-      this.cardsError = !valid || !list.every(c => c && typeof c === 'object' && typeof (c as { type?: unknown }).type === 'string')
-      if (this.cardsError) return
-      const cards = { ...(page?.cards ?? {}), [this.cardsSlot]: list as Record<string, unknown>[] }
+      const list = valid ? cardList(raw) : undefined
+      this.cardsError = !list
+      if (!list) return
+      const cards = { ...(page?.cards ?? {}), [this.cardsSlot]: list }
       this.set({ pages: { ...(d.pages ?? {}), [this.cardsPage]: { ...(page ?? {}), cards } } })
     }
     const pick = (path: OwnCardsPage) => { this.cardsPage = path; this.cardsError = false }
