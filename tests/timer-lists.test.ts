@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { listTimerLeft, shownTimers, timerEntities, withVoiceTimers, type ListTimer } from '../src/timer-lists'
 import { homeStatus, timerLeft } from '../src/model'
 import { createHass } from '../dev/mock'
@@ -31,7 +31,10 @@ describe('voice timers', () => {
     expect(entities.map(e => timerLeft(e, now))).toEqual([420_000, 312_000, 0])
     // The list itself only counts: no countdown of its own
     expect(timerLeft(list, now)).toBeUndefined()
+    // The chip sorts by the clock: hold it at the fixture's time
+    vi.useFakeTimers({ toFake: ['Date'], now })
     const chip = homeStatus(entities).find(i => i.key === 'timers')!
+    vi.useRealTimers()
     expect(chip.entities.map(e => e.attributes.timer_id)).toEqual(['c', 'b', 'a'])
     expect(entities[1]!.attributes.friendly_name).toBeUndefined()
   })
