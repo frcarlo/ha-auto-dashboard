@@ -286,6 +286,11 @@ export interface StrategyConfig extends Look {
   outdoor_areas?: string[]
   /** The power sensor for the whole house's consumption (e.g. a P1 meter); unset = HA's energy settings */
   house_power?: string
+  /**
+   * Limits for the house tiles on Home: power in watts, gas and water per day in the meter's unit. A tile turns
+   * amber from 80 % of its limit and red past it. Without one it compares with what is usual at this time of day.
+   */
+  energy_limits?: { power?: number; gas?: number; water?: number }
   /** Weather on Home; unset = the first weather entity, hide_domains: [weather] hides it */
   weather_entity?: string
   /** Warning entities shown with the weather: NINA binary sensors, a DWD warnings sensor, or any on/off */

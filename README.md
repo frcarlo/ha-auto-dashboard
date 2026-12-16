@@ -87,6 +87,8 @@ Each one can be hidden with `hide_chips` (`warning`, `waste`, `birthday`, `parce
 
 **Inside, outside, power:** "Inside" is the average of all rooms, "Outside" the average of the areas in `outdoor_areas`. Outdoor areas don't count inside. "Power" comes from the meter set as `house_power` (Settings → Home → Energy, e.g. a P1 meter). Without one it comes from HA's energy settings when they are unambiguous: a house consumption sensor, otherwise exactly one grid source with a power sensor (plus solar and battery). Several grid sources with power sensors are usually single plugs and are ignored. The energy page then shows the three separately. Without either (or for users without access to the energy settings) "Power" is the sum of all power sensors (`device_class: power`) in the rooms. The meter and the other power sensors of its device (phases, return) never count as a room's consumers. An appliance that reports its own power (Home Connect, SmartThings, WashData) while a plug in the same room measures it too counts once, through the plug; the plug is told by its name ("Washing machine plug" for a washer). With a meter, the energy page also shows how much of the total the rooms' sensors measure and how much is left unmeasured.
 
+**Usual or not:** Under "Power", "Gas today" and "Water today" stands what is usual: the power at this hour, gas and water used by this time of day, each the median of the last 14 days from HA's statistics. A quarter above it turns the tile amber, twice it red, a quarter below green; small differences don't count, so a flush at night stays plain. With `energy_limits` your own limits replace the usual figure: power in watts, gas and water per day in the meter's unit. The tile turns amber from 80 % of a limit and red past it.
+
 **People and alarm:** All visible `person` entities as avatars, greyed out when away, plus the first alarm panel as a chip (triggered red and blinking, armed blue, disarmed green). Hide them with `hide_domains: [person]` or `[alarm_control_panel]`, or the label `ad_hide`.
 
 A room's temperature and humidity come from the sensors set on the area in HA (Settings → Areas → open the area). Without them the dashboard takes what the thermostat measures, and only then the first working sensor in the room. If a fridge or outdoor thermometer sits in the room, it's best to set the right sensor on the area.
@@ -175,6 +177,7 @@ strategy:
   todo_lists: [todo.shopping_list]             # only these lists on the "Lists" page, otherwise all (new ones too)
   outdoor_areas: [garden]  # don't count for indoor climate; without a weather card their average is "Outside"
   house_power: sensor.p1_power                   # the whole house's consumption; otherwise from HA's energy settings
+  energy_limits: { power: 3000, gas: 8, water: 0.4 }   # optional: W, and per day in the meter's unit; otherwise compared with what is usual
   weather_entity: weather.forecast_home        # otherwise the first weather entity with a daily forecast
   weather_warnings: [binary_sensor.warning_muelheim_1]   # NINA sensors or the DWD warning sensor
   weather_sensors:         # own readings instead of the forecast service, all optional

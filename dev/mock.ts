@@ -1295,7 +1295,7 @@ function statistics(msg: Record<string, unknown>, states: Record<string, { state
         })
         continue
       }
-      const hours = Math.max(1, Math.ceil((Date.now() - start) / 3600_000))
+      const hours = Math.max(1, Math.ceil(((msg.end_time ? Date.parse(String(msg.end_time)) : Date.now()) - start) / 3600_000))
       out[id] = Array.from({ length: hours }, (_, i) => {
         const at = new Date(start + i * 3600_000)
         const h = at.getHours()
@@ -1333,9 +1333,12 @@ function statistics(msg: Record<string, unknown>, states: Record<string, { state
     if (!Number.isFinite(now)) continue
     const seed = [...id].reduce((n, c) => n + c.charCodeAt(0), 0)
     const swing = Math.max(0.5, Math.abs(now) * 0.08)
-    out[id] = Array.from({ length: 24 }, (_, h) => ({
+    // Asked for the days before today (what is usual): every hour of them, power a good deal lower than now
+    const end = msg.end_time ? Date.parse(String(msg.end_time)) : start + 24 * 3600_000
+    const base = msg.end_time && msg.units ? now * 0.6 : now
+    out[id] = Array.from({ length: Math.round((end - start) / 3600_000) }, (_, h) => ({
       start: start + h * 3600_000, end: start + (h + 1) * 3600_000,
-      mean: now + swing * Math.sin((h + seed) / 3.8) + swing * 0.25 * Math.sin(h * 1.7 + seed),
+      mean: base + swing * Math.sin((h + seed) / 3.8) + swing * 0.25 * Math.sin(h * 1.7 + seed),
     }))
   }
   return out

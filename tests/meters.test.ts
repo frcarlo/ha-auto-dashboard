@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearUsage, formatVolume, loadToday, loadUsage, meterSources, todayOf, usageOf } from '../src/meters'
+import { clearUsage, formatVolume, levelOf, loadPast, loadToday, loadUsage, meterSources, pastFresh, todayOf, usageOf, usualPower, usualSoFar } from '../src/meters'
 import type { HomeAssistant } from '../src/types'
 
 const hass = (ids: string[], callWS?: unknown) => ({ states: Object.fromEntries(ids.map(id => [id, { entity_id: id, state: '1', attributes: {} }])), callWS }) as unknown as HomeAssistant
@@ -48,5 +48,62 @@ describe('meters', () => {
     expect(formatVolume(0.227, 'm³', 'water', 'de')).toEqual({ value: '227', unit: 'L' })
     expect(formatVolume(1.234, 'm³', 'gas', 'de')).toEqual({ value: '1,23', unit: 'm³' })
     expect(formatVolume(3.84, 'm³', 'water', 'de')).toEqual({ value: '3,84', unit: 'm³' })
+  })
+
+  describe('what is usual', () => {
+    // 14 December 2026, 18:26: today's figure covers the hours up to 18:00
+    const now = new Date(2026, 11, 14, 18, 26).getTime()
+    const day = (back: number, hour = 0) => { const d = new Date(2026, 11, 14 - back); d.setHours(hour); return d.getTime() }
+
+    it('asks for the hours of the last 14 days before today, power in watts', async () => {
+      const callWS = vi.fn(async () => ({}))
+      await loadPast(hass(['sensor.p'], callWS), ['sensor.p'], 'mean', now)
+      expect(callWS).toHaveBeenCalledWith({
+        type: 'recorder/statistics_during_period', start_time: new Date(day(14)).toISOString(), end_time: new Date(day(0)).toISOString(),
+        statistic_ids: ['sensor.p'], period: 'hour', types: ['mean'], units: { power: 'W' },
+      })
+      expect(pastFresh(['sensor.p'], 'mean', now + 30 * 60_000)).toBe(true)
+      expect(pastFresh(['sensor.p'], 'mean', now + 61 * 60_000)).toBe(false)
+    })
+
+    it('takes the median of the days up to the same hour, and of whole days', async () => {
+      // Each day: 1 m³ before 18:00 and 1 m³ after; one day away with nothing, one with guests
+      const rows = Array.from({ length: 14 }, (_, i) => 14 - i).flatMap(back => back === 3 ? []
+        : back === 5 ? [{ start: day(back, 10), change: 9 }]
+        : [{ start: day(back, 7), change: 1 }, { start: day(back, 18), change: 1 }])
+      await loadPast(hass(['sensor.gas'], async () => ({ 'sensor.gas': rows })), ['sensor.gas'], 'change', now)
+      expect(usualSoFar(['sensor.gas'], now)).toEqual({ soFar: 1, day: 2 })
+    })
+
+    it('has no usual figure with fewer than four days of data', async () => {
+      const rows = [1, 2, 3].map(back => ({ start: day(back, 7), change: 1 }))
+      await loadPast(hass(['sensor.gas'], async () => ({ 'sensor.gas': rows })), ['sensor.gas'], 'change', now)
+      expect(usualSoFar(['sensor.gas'], now)).toBeUndefined()
+    })
+
+    it('sums the power sensors in the same hour of each day and takes the median', async () => {
+      const a = Array.from({ length: 14 }, (_, i) => ({ start: day(i + 1, 18), mean: 200 + i }))
+      const b = Array.from({ length: 14 }, (_, i) => ({ start: day(i + 1, 18), mean: 100 }))
+      const other = [{ start: day(1, 17), mean: 5000 }]
+      await loadPast(hass(['sensor.a', 'sensor.b'], async () => ({ 'sensor.a': [...a, ...other], 'sensor.b': b })), ['sensor.a', 'sensor.b'], 'mean', now)
+      expect(usualPower(['sensor.a', 'sensor.b'], now)).toBe(306.5)
+    })
+
+    it('rates a figure against what is usual, a small difference being none', () => {
+      expect(levelOf(5, 6, 0.1)).toBe('usual')
+      expect(levelOf(8, 6, 0.1)).toBe('more')
+      expect(levelOf(13, 6, 0.1)).toBe('much')
+      expect(levelOf(3, 6, 0.1)).toBe('less')
+      // A flush at night when usually nothing runs
+      expect(levelOf(0.01, 0, 0.02)).toBe('usual')
+      expect(levelOf(5, undefined, 0.1)).toBeUndefined()
+    })
+
+    it('rates against a limit instead when there is one', () => {
+      expect(levelOf(7, 1, 0.1, 10)).toBe('usual')
+      expect(levelOf(8, 1, 0.1, 10)).toBe('more')
+      expect(levelOf(10, 1, 0.1, 10)).toBe('much')
+      expect(levelOf(3, undefined, 0.1, 10)).toBe('usual')
+    })
   })
 })

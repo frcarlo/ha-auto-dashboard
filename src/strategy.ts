@@ -529,7 +529,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
           }] : []),
           ...(showClimate || hasEnergy ? [{
             type: 'custom:ad-house-info', areas: indoor.map(a => a.area_id), ...(outsideTile.length ? { outdoor: outsideTile } : {}), ...hideOpts, ...look,
-            ...sourceOpts, ...skipOpts, ...(meters.length ? { meters } : {}), links: { climate: has('climate'), energy: hasEnergy && !ownHidden.has('energy') ? 'energy' : undefined },
+            ...sourceOpts, ...skipOpts, ...(meters.length ? { meters } : {}), ...(config.energy_limits ? { limits: config.energy_limits } : {}), links: { climate: has('climate'), energy: hasEnergy && !ownHidden.has('energy') ? 'energy' : undefined },
           }] : []),
         ], { widths: [2, 1] }),
         // Now playing hides itself while nothing plays

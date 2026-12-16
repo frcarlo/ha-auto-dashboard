@@ -1,11 +1,13 @@
 // House at a glance on Home: indoor climate (average of the rooms), outdoor climate (outdoor areas), current power,
 // and gas and water used today.
-// Each tile leads to the page with the details.
+// Power, gas and water say what is usual: the power at this hour, gas and water by this time of day, each the median
+// of the last 14 days. Well above turns the tile amber or red, well below green. A limit from the settings replaces
+// the usual figure. Each tile leads to the page with the details.
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
 import { averageClimate, entityIndex, hideOf, housePower, meterSensors, roomPower, sourceIds, type PowerSources } from '../model'
-import { formatVolume, loadUsage, meterFlow, meterUnit, usageFresh, usageOf, type Meter } from '../meters'
+import { formatVolume, levelOf, loadPast, loadUsage, meterFlow, meterUnit, pastFresh, usageFresh, usageOf, usualPower, usualSoFar, type Level, type Meter } from '../meters'
 import { tokens } from '../styles/tokens'
 import { METER_ICONS } from './meters'
 import type { AreaRegistryEntry } from '../types'
@@ -25,7 +27,16 @@ interface HouseInfoConfig extends BaseConfig {
   meters?: Meter[]
   /** View paths the tiles open */
   links?: { climate?: string; energy?: string }
+  /** Power in watts, gas and water per day in the meter's unit; replace the usual figure */
+  limits?: { power?: number; gas?: number; water?: number }
 }
+
+/** Below this many watts more or less than usual, power is as usual */
+const POWER_FLOOR_W = 50
+/** Gas and water: a difference under this share of a usual whole day is none */
+const METER_FLOOR = 0.05
+
+const LEVEL_COLOR: Record<Level, string | undefined> = { less: 'success', usual: undefined, more: 'warning', much: 'error' }
 
 export function formatWatts(watts: number, lang: string) {
   const kw = Math.abs(watts) >= 1000
@@ -54,6 +65,13 @@ export class AdHouseInfo extends BaseCard<HouseInfoConfig> {
     .value { font-size: var(--ad-fs-l); font-weight: 300; letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .value small { font-size: var(--ad-fs-s); opacity: var(--ad-o2); margin-left: 2px; letter-spacing: 0; }
     .value .hum { font-size: var(--ad-fs-s); opacity: var(--ad-o2); margin-left: 8px; letter-spacing: 0; }
+    /* What is usual, and how the figure compares: the icon and this line take the colour */
+    .usual { font-size: var(--ad-fs-xs); opacity: var(--ad-o2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .tile[data-level] .usual { opacity: 1; color: rgb(var(--level)); }
+    .tile[data-level] .dot { background: rgba(var(--level), 0.22); color: rgb(var(--level)); }
+    .tile[data-level=success] { --level: var(--ad-success); }
+    .tile[data-level=warning] { --level: var(--ad-warning); }
+    .tile[data-level=error] { --level: var(--ad-error); }
     /* On a large screen the column beside the weather is wide enough for two tiles side by side: four tiles take
        two rows instead of four, and the weather no longer stretches to their height */
     @container (min-width: 400px) {
@@ -90,27 +108,57 @@ export class AdHouseInfo extends BaseCard<HouseInfoConfig> {
     return (this.config!.meters ?? []).flatMap(m => m.meters)
   }
 
-  protected updated() {
-    if (!this.meterIds.length || usageFresh(this.meterIds)) return
-    void loadUsage(this.hass!, this.meterIds).then(() => this.requestUpdate())
+  /** The power sensors the tile adds up, for their usual figure: the house sources, or every room's sensors */
+  private powerIds(rooms: ReturnType<typeof roomPower>) {
+    const s = this.config!.power_sources
+    const house = s?.home?.length ? s.home : [...(s?.grid ?? []), ...(s?.solar ?? []), ...(s?.battery ?? [])]
+    const ids = house.filter(id => this.hass!.states[id])
+    return ids.length ? ids : rooms.flatMap(r => r.sensors.map(x => x.entity.entity_id))
   }
 
-  /** Used today, and the flow while something runs */
+  private lastPowerIds: string[] = []
+
+  protected updated() {
+    const done = () => this.requestUpdate()
+    const meters = this.meterIds
+    if (meters.length && !usageFresh(meters)) void loadUsage(this.hass!, meters).then(done)
+    if (meters.length && !pastFresh(meters, 'change')) void loadPast(this.hass!, meters, 'change').then(done)
+    const power = this.lastPowerIds
+    if (power.length && !pastFresh(power, 'mean')) void loadPast(this.hass!, power, 'mean').then(done)
+  }
+
+  /** The line under a figure: the limit or what is usual, with an arrow when it is well off */
+  private usualLine(level: Level | undefined, text: string | undefined, byLimit: boolean, title: string) {
+    if (!text) return nothing
+    const arrow = byLimit || !level || level === 'usual' ? '' : level === 'less' ? '↓ ' : '↑ '
+    return html`<span class="usual" title=${title}>${arrow}${t(this.hass, byLimit ? 'meter.limit' : 'meter.usual', { v: text })}</span>`
+  }
+
+  /** Used today and the flow while something runs; below, what is usual by now or the day's limit */
   private meter(meter: Meter) {
     const usage = usageOf(meter.meters)
     if (!usage) return nothing
     const lang = this.hass!.locale?.language ?? this.hass!.language
-    const v = formatVolume(usage.today, meterUnit(this.hass!, meter), meter.kind, lang)
+    const unit = meterUnit(this.hass!, meter)
+    const volume = (n: number) => { const f = formatVolume(n, unit, meter.kind, lang); return `${f.value} ${f.unit}` }
+    const v = formatVolume(usage.today, unit, meter.kind, lang)
     const flow = meterFlow(this.hass!, meter)
+    const limit = this.config!.limits?.[meter.kind]
+    const usual = usualSoFar(meter.meters)
+    const level = levelOf(usage.today, usual?.soFar, Math.max(METER_FLOOR * (usual?.day ?? 0), Number.EPSILON), limit)
+    const byLimit = !!limit && limit > 0
+    const text = byLimit ? volume(limit) : usual ? volume(usual.soFar) : undefined
     return this.tile(METER_ICONS[meter.kind], t(this.hass, `meter.${meter.kind}_today`), html`${v.value}<small>${v.unit}</small>${flow && flow.value > 0
-      ? html`<span class="hum">${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(flow.value)} ${flow.unit}</span>` : nothing}`, this.config!.links?.energy)
+      ? html`<span class="hum">${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(flow.value)} ${flow.unit}</span>` : nothing}`, this.config!.links?.energy,
+      level, this.usualLine(level, text, byLimit, t(this.hass, byLimit ? 'meter.limit_hint' : 'meter.usual_hint', { n: 14 })))
   }
 
-  private tile(icon: string, label: string, value: unknown, link?: string) {
-    return html`<div class="tile" role=${link ? 'link' : nothing} tabindex=${link ? '0' : nothing}
+  private tile(icon: string, label: string, value: unknown, link?: string, level?: Level, below: unknown = nothing) {
+    const color = level ? LEVEL_COLOR[level] : undefined
+    return html`<div class="tile" role=${link ? 'link' : nothing} tabindex=${link ? '0' : nothing} data-level=${color ?? nothing}
       @click=${() => link && this.navigate(link)} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && link && this.navigate(link)}>
       <span class="dot"><ha-icon icon=${icon}></ha-icon></span>
-      <span class="text"><span class="label">${label}</span><span class="value">${value}</span></span>
+      <span class="text"><span class="label">${label}</span><span class="value">${value}</span>${below}</span>
     </div>`
   }
 
@@ -127,11 +175,20 @@ export class AdHouseInfo extends BaseCard<HouseInfoConfig> {
     // HA's energy settings know the whole house; the rooms' sum misses what has no own sensor
     const house = housePower(this.hass!, c.power_sources)
     const watts = house?.total ?? rooms.reduce((sum, room) => sum + room.total, 0)
-    const power = formatWatts(watts, this.hass!.locale?.language ?? this.hass!.language)
+    const lang = this.hass!.locale?.language ?? this.hass!.language
+    const power = formatWatts(watts, lang)
+    this.lastPowerIds = rooms.length || house ? this.powerIds(rooms) : []
+    const limit = c.limits?.power
+    const byLimit = !!limit && limit > 0
+    const usual = byLimit ? undefined : usualPower(this.lastPowerIds)
+    const level = levelOf(watts, usual, POWER_FLOOR_W, limit)
+    const ref = byLimit ? limit : usual
+    const refText = ref !== undefined ? (f => `${f.value} ${f.unit}`)(formatWatts(ref, lang)) : undefined
     return html`<div class="row" ${scrollRow()}>
       ${this.climate('mdi:home-thermometer-outline', t(this.hass, 'inside'), c.areas, c.links?.climate)}
       ${c.outdoor?.length ? this.climate('mdi:tree-outline', t(this.hass, 'outside'), c.outdoor) : nothing}
-      ${rooms.length || house ? this.tile('mdi:flash', t(this.hass, 'power'), html`${power.value}<small>${power.unit}</small>`, c.links?.energy) : nothing}
+      ${rooms.length || house ? this.tile('mdi:flash', t(this.hass, 'power'), html`${power.value}<small>${power.unit}</small>`, c.links?.energy,
+        level, this.usualLine(level, refText, byLimit, t(this.hass, byLimit ? 'power.limit_hint' : 'power.usual_hint', { n: 14 }))) : nothing}
       ${(c.meters ?? []).map(m => this.meter(m))}
     </div>`
   }

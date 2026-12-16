@@ -140,7 +140,7 @@ export class AdStrategyEditor extends LitElement {
     }
     .own .link { all: unset; cursor: pointer; font-weight: 600; color: var(--ad-accent); }
     .own .link:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; border-radius: 4px; }
-    input[type=text], select, textarea {
+    input[type=text], input[type=number], select, textarea {
       font: inherit; color: inherit; background: var(--secondary-background-color, rgba(127, 127, 127, 0.1));
       border: 1px solid var(--ad-line); border-radius: 10px; padding: 9px 12px;
     }
@@ -804,8 +804,18 @@ export class AdStrategyEditor extends LitElement {
           ${this.field(this.l('ed.warnings'), this.entityPicker(c.weather_warnings, ['binary_sensor', 'sensor'], weather_warnings => this.change({ weather_warnings })), this.l('ed.warnings_hint'))}
           ${this.field(this.l('ed.forecast_days'), html`<div class="seg" role="group">${[0, 3, 5, 7].map(n => html`
             <button aria-pressed=${(c.forecast_days ?? 3) === n} @click=${() => this.change({ forecast_days: n })}>${n}</button>`)}</div>`)}`)}
-        ${this.section('mdi:lightning-bolt-outline', this.l('energy'), this.field(this.l('ed.house_power'),
-          this.singleEntityPicker(c.house_power, 'sensor', house_power => this.change({ house_power }), ['power']), this.l('ed.house_power_hint')))}
+        ${this.section('mdi:lightning-bolt-outline', this.l('energy'), html`
+          ${this.field(this.l('ed.house_power'),
+            this.singleEntityPicker(c.house_power, 'sensor', house_power => this.change({ house_power }), ['power']), this.l('ed.house_power_hint'))}
+          ${this.field(this.l('ed.energy_limits'), html`<div class="sensors">${(['power', 'gas', 'water'] as const).map(key => html`
+            <span>${this.l(`ed.limit_${key}`)}</span>
+            <input type="number" min="0" step="any" inputmode="decimal" .value=${c.energy_limits?.[key] !== undefined ? String(c.energy_limits[key]) : ''}
+              @change=${(e: Event) => {
+                const n = Number((e.target as HTMLInputElement).value.replace(',', '.'))
+                const next = { ...(c.energy_limits ?? {}), [key]: n }
+                if (!(n > 0)) delete next[key]
+                this.change({ energy_limits: Object.keys(next).length ? next : undefined })
+              }}>`)}</div>`, this.l('ed.energy_limits_hint'))}`)}
         ${this.section('mdi:washing-machine', this.l('appliances'), this.renderAppliances())}`
   }
 
