@@ -82,7 +82,9 @@ const config: StrategyConfig = {
 if (params.get('screenoff') && !window.kioskSatellite) {
   window.kioskSatellite = { screenOff: async () => { console.info('[kiosk] screenOff'); document.documentElement.style.filter = 'brightness(0)'; return true } }
 }
-let hass: HomeAssistant = createHass(dark)
+// ?heating=preset: Preset Heating Schedule in place of the schedule helpers
+const presetSchedule = params.get('heating') === 'preset'
+let hass: HomeAssistant = createHass(dark, { presetSchedule })
 if (params.get('warn') === 'on') {
   hass.states['binary_sensor.warning_mulheim_1'] = {
     entity_id: 'binary_sensor.warning_mulheim_1', state: 'on',

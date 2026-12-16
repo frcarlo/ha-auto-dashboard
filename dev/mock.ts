@@ -1,5 +1,6 @@
 // Fake Home Assistant for the dev harness: registries, states and a callService that mutates them.
 import type { HassEntity, HomeAssistant } from '../src/types'
+import { PS_DAYS, effectiveRuns, psDayOf, type PsBlock, type PsState, type PsZone } from '../src/preset-schedule'
 
 type Def = [entityId: string, state: string, attributes: Record<string, unknown>, area: string, extra?: Record<string, unknown>]
 
@@ -710,7 +711,72 @@ function scheduleEntity(item: MockSchedule): HassEntity {
   return { entity_id: `schedule.${item.id}`, state, attributes: { friendly_name: item.name, icon: item.icon, editable: true, ...(next_event ? { next_event } : {}) } }
 }
 
-export function createHass(dark: boolean): HomeAssistant {
+// Preset Heating Schedule (?heating=preset in the harness): three zones switching presets, a boost window on
+// weekday mornings; the living room was turned by hand
+const psWeek = (weekday: PsBlock[], weekend = weekday) => Object.fromEntries(PS_DAYS.map((d, i) => [d, i < 5 ? weekday : weekend]))
+const psZones: PsZone[] = [
+  { id: 'wohnbereich', name: 'Wohnbereich', icon: 'mdi:sofa', thermostats: ['climate.wohnzimmer'], boost: true, enabled: true,
+    week: psWeek([{ start: 0, preset: 'eco' }, { start: 450, preset: 'comfort' }, { start: 1350, preset: 'eco' }]) },
+  { id: 'bader', name: 'Bäder', icon: 'mdi:shower', thermostats: ['climate.bad'], boost: true, enabled: true,
+    week: psWeek([{ start: 0, preset: 'eco' }, { start: 330, preset: 'comfort' }, { start: 480, preset: 'eco' }, { start: 1140, preset: 'comfort' }, { start: 1290, preset: 'eco' }],
+      [{ start: 0, preset: 'eco' }, { start: 420, preset: 'comfort' }, { start: 600, preset: 'eco' }, { start: 1140, preset: 'comfort' }, { start: 1290, preset: 'eco' }]) },
+  { id: 'schlafzimmer', name: 'Schlafzimmer', icon: 'mdi:bed', thermostats: ['climate.vthermostat_schlafzimmer'], boost: false, enabled: true,
+    week: psWeek([{ start: 0, preset: 'comfort' }, { start: 480, preset: 'eco' }, { start: 1260, preset: 'comfort' }],
+      [{ start: 0, preset: 'comfort' }, { start: 600, preset: 'eco' }, { start: 1260, preset: 'comfort' }]) },
+]
+const psBoost: PsState['boost'] = { enabled: true, week: Object.fromEntries(PS_DAYS.map((d, i) => [d, i < 5 ? [{ start: 330, end: 480 }] : []])) }
+const PS_MANUAL = 'climate.wohnzimmer'
+
+/** What a zone wants now and when that changes, looking up to a week ahead */
+function psNow(zone: PsZone, now = new Date()) {
+  const runsOn = (offset: number) => {
+    const day = new Date(now); day.setDate(day.getDate() + offset)
+    const name = psDayOf(day)
+    return effectiveRuns(zone.week[name], zone.boost && psBoost.enabled ? psBoost.week[name] : [])
+  }
+  const minutes = now.getHours() * 60 + now.getMinutes()
+  const current = runsOn(0).find(r => r.from <= minutes && minutes < r.to)!
+  for (let offset = 0; offset < 8; offset++) {
+    for (const r of runsOn(offset)) {
+      if ((offset === 0 && r.from <= minutes) || r.preset === current.preset) continue
+      const at = new Date(now); at.setDate(at.getDate() + offset); at.setHours(0, r.from, 0, 0)
+      return { preset: current.preset, next_change: at.toISOString(), next_preset: r.preset }
+    }
+  }
+  return { preset: current.preset, next_change: null, next_preset: null }
+}
+
+function psState(): PsState {
+  const until = new Date(Date.now() + 95 * 60_000).toISOString()
+  return {
+    active: true, boost: psBoost, zones: psZones,
+    thermostats: Object.fromEntries(psZones.flatMap(z => z.thermostats.map(id => [id, {
+      entity_id: id, zone: z.id, preset: id === PS_MANUAL ? 'none' : psNow(z).preset, available: true,
+      hold: id === PS_MANUAL ? 'manual' as const : null, until: id === PS_MANUAL ? until : null,
+    }]))),
+  }
+}
+
+function addPresetSchedule(states: Record<string, HassEntity>, entities: HomeAssistant['entities']) {
+  const add = (entity_id: string, state: string, attributes: Record<string, unknown>, translation_key: string) => {
+    states[entity_id] = { entity_id, state, attributes, last_changed: new Date(Date.now() - 30 * 60_000).toISOString() }
+    entities[entity_id] = { entity_id, platform: 'preset_schedule', translation_key, labels: [] }
+  }
+  for (const zone of psZones) {
+    const { preset, next_change, next_preset } = psNow(zone)
+    const manual = zone.thermostats.filter(c => c === PS_MANUAL)
+    add(`sensor.${zone.id}_preset`, preset, {
+      friendly_name: `${zone.name} Preset`, options: ['frost', 'eco', 'comfort', 'boost'], device_class: 'enum',
+      next_change, next_preset, thermostats: zone.thermostats, manual, kept: [], boost: zone.boost,
+    }, 'preset')
+  }
+  add('switch.preset_heating_schedule_thermostate_steuern', 'on', { friendly_name: 'Preset Heating Schedule Thermostate steuern' }, 'control')
+  add('switch.preset_heating_schedule_boost_fenster', 'on', { friendly_name: 'Preset Heating Schedule Boost-Fenster' }, 'boost')
+  add('select.preset_heating_schedule_anwesenheitsmodus', 'auto', { friendly_name: 'Preset Heating Schedule Anwesenheitsmodus', options: ['auto', 'home', 'away'] }, 'presence_mode')
+  add('sensor.preset_heating_schedule_anwesenheit', 'home', { friendly_name: 'Preset Heating Schedule Anwesenheit', options: ['home', 'away'], device_class: 'enum' }, 'presence')
+}
+
+export function createHass(dark: boolean, options: { presetSchedule?: boolean } = {}): HomeAssistant {
   const states: Record<string, HassEntity> = {}
   const entities: HomeAssistant['entities'] = {}
   for (const [entity_id, state, attributes, area] of defs) {
@@ -760,6 +826,7 @@ export function createHass(dark: boolean): HomeAssistant {
     states[`schedule.${item.id}`] = scheduleEntity(item)
     entities[`schedule.${item.id}`] = { entity_id: `schedule.${item.id}`, area_id: SCHEDULE_AREAS[item.id] ?? null, labels: [] }
   }
+  if (options.presetSchedule) addPresetSchedule(states, entities)
   for (const e of extras) {
     states[e.entity_id] = e
     entities[e.entity_id] = { entity_id: e.entity_id, entity_category: e.entity_id.startsWith('sensor.') ? 'diagnostic' : null }
@@ -809,6 +876,11 @@ export function createHass(dark: boolean): HomeAssistant {
     connection: {
       subscribeMessage: async <T,>(callback: (msg: T) => void, msg: Record<string, unknown>) => {
         if (msg.type === 'calendar/event/subscribe') return calendarSubscribe(callback as (m: unknown) => void, msg)
+        if (msg.type === 'preset_schedule/subscribe') {
+          if (!options.presetSchedule) throw new Error('mock: preset_schedule is not loaded')
+          setTimeout(() => callback(psState() as T), 0)
+          return () => undefined
+        }
         if (msg.type !== 'weather/subscribe_forecast') throw new Error(`mock: ${msg.type}`)
         const day = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.toISOString() }
         const forecast = [

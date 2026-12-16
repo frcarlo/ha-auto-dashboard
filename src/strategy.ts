@@ -27,6 +27,7 @@ import type { GoodNightSettings } from './good-night'
 import type { FaceSettings } from './cards/face'
 import type { AreaRegistryEntry, CardSlot, GroupKey, HassEntity, HomeAssistant, OwnCardsPage, PagePath, StrategyConfig } from './types'
 import { peopleCalendars } from './calendar'
+import { presetSchedule, zoneOf } from './preset-schedule'
 
 type Card = Record<string, unknown>
 type Section = { type: 'grid'; column_span?: number; cards: Card[] }
@@ -248,9 +249,13 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const outsideTile = weather ? [] : outdoor
   const showClimate = averageClimate(hass, indoor, hide).temperature !== undefined || outsideTile.length > 0
 
-  // Heating plans: HA's schedule helpers, house-wide like the calendars, edited on the climate page
-  const schedules = config.hide_domains?.includes('schedule') ? [] : allEntities(hass, hide).filter(ofDomain('schedule')).map(e => e.entity_id)
+  // Heating plans: Preset Heating Schedule where it is installed, its zones switching presets; the schedule helpers
+  // it was imported from drive nothing then. Otherwise HA's schedule helpers, house-wide like the calendars.
+  const heating = config.hide_domains?.includes('schedule') ? undefined : presetSchedule(hass, hide)
+  const schedules = heating || config.hide_domains?.includes('schedule') ? [] : allEntities(hass, hide).filter(ofDomain('schedule')).map(e => e.entity_id)
   const roomSchedules = (areaId: string) => schedules.filter(id => entityAreaId(hass, id) === areaId)
+  const roomZone = (entities: HassEntity[]) => heating
+    ? zoneOf(hass, heating.zones, entities.filter(e => domainOf(e.entity_id) === 'climate').map(e => e.entity_id)) : undefined
   // The rooms' window contacts, for "Window open" on the climate page
   const windows = windowContacts(hass, allIds)
   const roomWindows = (areaId: string) => windows.filter(id => entityAreaId(hass, id) === areaId)
@@ -280,6 +285,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
           rooms: g.rooms.map(({ area, entities }) => ({
             area: area.area_id, path: areaPath(area.area_id), entities: entities.map(e => e.entity_id),
             ...(roomSchedules(area.area_id).length ? { schedules: roomSchedules(area.area_id) } : {}),
+            ...(roomZone(entities) ? { zone: roomZone(entities) } : {}),
             ...(roomWindows(area.area_id).length ? { windows: roomWindows(area.area_id) } : {}),
             // A garden or terrace stays out of the house's average
             ...(outdoor.includes(area.area_id) || OUTSIDE.test(area.name) ? { outdoor: true } : {}),
@@ -287,7 +293,10 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         })),
       }),
       // The week of each plan beneath the rooms, a day to change on a tap
-      after: (): Section[] => schedules.length ? [fullWidth([
+      after: (): Section[] => heating ? [fullWidth([
+        heading(t(hass, 'ps.heading'), 'mdi:radiator'),
+        { type: 'custom:ad-preset-schedule', ...heating, ...look },
+      ])] : schedules.length ? [fullWidth([
         heading(t(hass, 'sched.heading'), 'mdi:calendar-clock'),
         { type: 'custom:ad-schedules', entities: schedules, ...look },
       ])] : [],

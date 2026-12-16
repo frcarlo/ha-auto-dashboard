@@ -14,6 +14,8 @@ export interface ClimateRoomEntry {
   path?: string
   entities: string[]
   schedules?: string[]
+  /** The Preset Heating Schedule zone of the room's thermostats */
+  zone?: string
   windows?: string[]
   /** A garden or terrace: on the page, but not in the house's average */
   outdoor?: boolean

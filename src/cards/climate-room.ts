@@ -8,6 +8,7 @@ import { BaseCard, type BaseConfig } from './base'
 import { t, type Key } from '../i18n'
 import { roomSummary, type Reading } from '../model'
 import { scheduleStatus } from '../schedules'
+import { PS_DOMAIN, zoneStatus } from '../preset-schedule'
 import { domainOf, entityIcon, entityName, hvacColor, isUnavailable, shortName } from '../presentation'
 import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
@@ -22,6 +23,8 @@ interface ClimateRoomConfig extends BaseConfig {
   path?: string
   /** Heating plans that belong to the room */
   schedules?: string[]
+  /** The Preset Heating Schedule zone (its sensor) that switches the room's thermostats */
+  zone?: string
   /** The room's window contacts: one open says so in the head */
   windows?: string[]
   /** One line of the list instead of the card */
@@ -151,6 +154,15 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     .reading.off { opacity: 0.45; }
     .reading.schedule .v { font-weight: 400; }
     .reading.schedule.on .v { color: rgb(var(--ad-warning)); font-weight: 500; }
+    .zone { display: contents; }
+    /* The plan's line says it all: "Eco bis 19:00, dann Komfort", wrapping on a narrow card */
+    .reading.plan .n { opacity: 1; white-space: normal; font-size: var(--ad-fs-s); }
+    .reading.plan.held .n { color: rgb(var(--ad-warning)); font-weight: 500; }
+    .resume {
+      all: unset; cursor: pointer; align-self: flex-end; padding: 4px 8px; border-radius: 8px; font-size: var(--ad-fs-s); color: rgb(var(--ad-primary));
+    }
+    .resume:hover { background: rgba(var(--ad-primary), 0.1); }
+    .resume:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
     .reading.alert .v, .reading.alert ha-icon { color: rgb(var(--ad-warning)); opacity: 1; }
     .reading.toggle[disabled] { cursor: default; }
     .reading.toggle.waiting .switch { opacity: 0.55; }
@@ -188,7 +200,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   protected watched() {
     // The follow switch of a Versatile Thermostat is no entity of the room list, but shows on the card
     const follow = this.thermostats.map(c => vthermOf(this.hass!, c)?.follow).filter((id): id is string => !!id)
-    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...(this.config!.windows ?? []), ...follow]
+    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...(this.config!.zone ? [this.config!.zone] : []), ...(this.config!.windows ?? []), ...follow]
   }
 
   setConfig(config: ClimateRoomConfig) {
@@ -413,6 +425,25 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
     </button>`
   }
 
+  /** The room's heating schedule zone: what it does until when, or that a thermostat here was turned by hand */
+  private renderZone(id: string, thermostats: string[]) {
+    const entity = this.hass!.states[id]
+    if (!entity) return nothing
+    const status = zoneStatus(this.hass!, id, thermostats)
+    const held = thermostats.filter(c => {
+      const list = entity.attributes[status.hold ?? ''] as string[] | undefined
+      return Array.isArray(list) && list.includes(c) && this.canControl(c)
+    })
+    return html`<div class="zone">
+      <button class="reading plan ${status.hold ? 'held' : ''}" title=${`${t(this.hass, 'ps.heading')}: ${entityName(entity)}`} @click=${() => this.moreInfo(id)}>
+        <ha-icon icon="mdi:radiator"></ha-icon>
+        <span class="n">${status.text}</span>
+      </button>
+      ${held.length ? html`<button class="resume" @click=${() => held.forEach(c => this.hass!.callService(PS_DOMAIN, 'resume', { entity_id: c }))}>
+        ${t(this.hass, 'ps.resume')}</button>` : nothing}
+    </div>`
+  }
+
   protected render() {
     const area = this.hass!.areas[this.config!.area]
     const entities = this.entities
@@ -453,6 +484,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
       ${thermostats.map((c, i) => this.renderDial(c, thermostats.length > 1 ? shortName(entityName(c), area?.name) : undefined, vtherms.get(c.entity_id), i === 0 ? humidity : undefined))}
       ${main ? this.renderMain(main, humidity) : nothing}
       ${plans.length ? html`<div class="readings">${plans.map(id => this.renderSchedule(id, area?.name))}</div>` : nothing}
+      ${this.config!.zone ? html`<div class="readings">${this.renderZone(this.config!.zone, thermostats.map(c => c.entity_id))}</div>` : nothing}
       ${hasDetails && this.open ? html`<div class="readings details">
         ${vthermRows}${readings.map(e => this.renderReading(e, area?.name))}
       </div>` : nothing}

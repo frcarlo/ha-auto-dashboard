@@ -5,6 +5,7 @@ import { AdRoomCard } from './cards/room-card'
 import { AdMeters } from './cards/meters'
 import { AdHistory } from './cards/history'
 import { AdSchedules } from './cards/schedules'
+import { AdPresetSchedule } from './cards/preset-schedule'
 import { AdFloorTabs } from './cards/floor-tabs'
 import { AdStatusBar } from './cards/status-bar'
 import { AdActivity } from './cards/activity'
@@ -86,6 +87,7 @@ define('ad-room-card', AdRoomCard)
 define('ad-meters', AdMeters)
 define('ad-history', AdHistory)
 define('ad-schedules', AdSchedules)
+define('ad-preset-schedule', AdPresetSchedule)
 define('ad-floor-tabs', AdFloorTabs)
 define('ad-status-bar', AdStatusBar)
 define('ad-header', AdHeader)
