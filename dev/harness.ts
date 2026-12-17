@@ -33,7 +33,7 @@ const list = (key: string) => params.get(key)?.split(',').filter(Boolean)
 const config: StrategyConfig = {
   type: 'custom:auto-dashboard',
   glass: params.has('glass'),
-  // ?look=paper
+  // ?look=paper, ?look=noir
   look: (params.get('look') ?? undefined) as StrategyConfig['look'],
   // The dryer only has a smart plug, so it is set up by hand like in a real config
   appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }],

@@ -4,6 +4,7 @@ import { domainOf } from '../presentation'
 import { canControl, canOpen } from '../access'
 import { applyPalette, paletteVars } from '../styles/palette'
 import { usePaperFont } from '../styles/paper'
+import { useNoirFont } from '../styles/noir'
 import { hasFailed, isWaiting, settle, subscribe, track } from '../pending'
 import { nativeTwin, withTwin } from '../twins'
 
@@ -72,6 +73,9 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
     const paper = this.config?.look === 'paper'
     this.toggleAttribute('paper', paper)
     if (paper) usePaperFont()
+    const noir = this.config?.look === 'noir'
+    this.toggleAttribute('noir', noir)
+    if (noir) useNoirFont()
     // Inline variables beat the :host defaults in the shadow styles
     const color = this.config?.primary_color
     const key = color ? `${color}|${dark}` : ''

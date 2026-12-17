@@ -1,6 +1,7 @@
 // HArmony palette (nuxt/plugins/vuetify.ts) and card surface (assets/css/main.css).
 import { css } from 'lit'
 import { paper } from './paper'
+import { noir } from './noir'
 
 export const tokens = css`
   :host {
@@ -161,4 +162,6 @@ export const tokens = css`
 
   /* The paper look sits on top of everything above */
   ${paper}
+  /* So does noir */
+  ${noir}
 `

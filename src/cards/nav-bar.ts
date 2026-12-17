@@ -100,6 +100,24 @@ const barStyles = css`
     content: ''; position: absolute; left: 50%; bottom: 1px; width: 18px; height: 2px; margin-left: -9px; background: rgb(var(--ad-warning));
   }
   :host([paper]) a.more[aria-expanded=true] { background: rgba(var(--ad-on-surface), 0.06); }
+
+  /* Noir: a dark rail; every page a soft square, the one you are on filled mint with a dark icon */
+  :host([noir]) nav, :host([noir]) .sheet {
+    border-radius: 28px; gap: 6px; background: var(--ad-glass-bg);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4), inset 0 0 0 1px var(--ad-edge), inset 0 1px 0 var(--ad-glass-hi);
+  }
+  :host([noir]) a, :host([noir]) .search { border-radius: 18px; color: rgba(var(--ad-on-surface), 0.6); }
+  :host([noir]) a[aria-current=page] {
+    color: rgb(var(--ad-on-primary)); background: rgb(var(--ad-primary)); box-shadow: 0 6px 20px rgba(var(--ad-primary), 0.35);
+  }
+  @media (min-width: 1024px) {
+    :host([noir][pos=left]) a, :host([noir][pos=right]) a {
+      width: 60px; padding: 10px 0; background: rgba(var(--ad-on-surface), 0.04); box-shadow: inset 0 0 0 1px var(--ad-edge);
+    }
+    :host([noir][pos=left]) a[aria-current=page], :host([noir][pos=right]) a[aria-current=page] {
+      background: rgb(var(--ad-primary)); box-shadow: 0 6px 20px rgba(var(--ad-primary), 0.35);
+    }
+  }
 `
 
 let bar: HTMLElement | undefined
@@ -387,6 +405,7 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
     if (!bar?.shadowRoot || !this.config) return
     bar.toggleAttribute('dark', this.hasAttribute('dark'))
     bar.toggleAttribute('paper', this.hasAttribute('paper'))
+    bar.toggleAttribute('noir', this.hasAttribute('noir'))
     // The bar lives outside the card, so it takes over the card's palette
     for (const name of PALETTE_VARS) {
       const value = this.style.getPropertyValue(name)

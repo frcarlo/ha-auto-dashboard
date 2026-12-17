@@ -19,7 +19,7 @@ import type { MoreInfoSettings } from './more-info'
 import { meterSources } from './meters'
 import { findMusicPlayers, findSpotifyBrowsers } from './music'
 import { tvApps } from './tv-apps'
-import { glassBackground, imageBackground, isHexColor, pageBackground, paperBackground } from './styles/palette'
+import { glassBackground, imageBackground, isHexColor, noirBackground, pageBackground, paperBackground } from './styles/palette'
 import { printers } from './printers'
 import type { NavItem } from './cards/nav-bar'
 import type { SearchSettings } from './search'
@@ -94,7 +94,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const ownHidden = new Set<string>(personal?.hide_pages ?? [])
   const look = {
     ...(config.theme ? { theme: config.theme } : {}),
-    ...(config.look === 'paper' ? { look: 'paper' as const } : {}),
+    ...(config.look === 'paper' || config.look === 'noir' ? { look: config.look } : {}),
     ...(config.glass ? { glass: true } : {}),
     ...(isHexColor(config.primary_color) ? { primary_color: config.primary_color } : {}),
     ...(access !== 'full' ? { access } : {}),
@@ -810,7 +810,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const background = config.background_image?.trim() ? imageBackground(config.background_image, config.theme)
     : look.glass ? glassBackground(look.primary_color, config.theme)
     : look.primary_color ? pageBackground(look.primary_color, config.theme)
-    : look.look === 'paper' ? paperBackground(config.theme) : undefined
+    : look.look === 'paper' ? paperBackground(config.theme)
+    : look.look === 'noir' ? noirBackground(config.theme) : undefined
   // Own cards (pages: <page>: cards: top/bottom) go below the page's header and at its end, like a room's
   const withOwnCards = (view: View): View => {
     const page = config.pages?.[String(view.path) as OwnCardsPage]

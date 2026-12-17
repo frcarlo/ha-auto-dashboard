@@ -122,8 +122,11 @@ export type OwnCardsPage = 'home' | PagePath
 export type Access = 'full' | 'no_critical' | 'read_only'
 
 /** Look options of the dashboard, passed on to every card. */
-/** harmony: slate and indigo, round and soft; paper: graphite and one signal orange, flat with hairlines */
-export type LookStyle = 'harmony' | 'paper'
+/**
+ * harmony: slate and indigo, round and soft; paper: graphite and one signal orange, flat with hairlines;
+ * noir: near black with a warm glow, mint for what is switched, large soft corners
+ */
+export type LookStyle = 'harmony' | 'paper' | 'noir'
 
 export interface Look {
   theme?: ThemeMode

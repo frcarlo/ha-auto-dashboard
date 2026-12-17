@@ -264,7 +264,7 @@ export class AdSettings extends BaseCard<SettingsConfig> {
         [['auto', this.l('ed.theme_auto')], ['dark', this.l('ed.theme_dark')], ['light', this.l('ed.theme_light')]],
         d.theme ?? 'auto', theme => this.set({ theme })), undefined, ['theme'])}
       ${this.field(this.l('ed.style'), this.seg<LookStyle>(
-        [['harmony', this.l('ed.style_harmony')], ['paper', this.l('ed.style_paper')]],
+        [['harmony', this.l('ed.style_harmony')], ['paper', this.l('ed.style_paper')], ['noir', this.l('ed.style_noir')]],
         d.look ?? 'harmony', look => this.set({ look })), undefined, ['look'])}
       ${this.field(this.l('ed.primary'), html`<div class="colors">${SWATCHES.map(c => html`
         <button class="swatch" style="background:${c}" aria-label=${c} aria-pressed=${color === c}

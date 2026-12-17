@@ -2,6 +2,7 @@
 // like the slate default next to indigo), the accent is tuned for dark and light, info sits next to it.
 // Warning, error and success keep their hues: amber means light on, red means alarm, whatever the accent.
 import { PAPER_BG } from './paper'
+import { NOIR_BG } from './noir'
 
 /** Every variable the palette sets on a card host; removed again when the option goes away. */
 export const PALETTE_VARS = [
@@ -139,6 +140,14 @@ export function pageBackground(hex: string, theme: 'auto' | 'dark' | 'light' = '
 
 /** The paper look's page, behind cards without an accent of their own */
 export const paperBackground = (theme: 'auto' | 'dark' | 'light' = 'auto') => byTheme(theme, PAPER_BG.dark, PAPER_BG.light)
+
+/** The noir look's page: near black with a warm glow top left */
+export function noirBackground(theme: 'auto' | 'dark' | 'light' = 'auto') {
+  // light-dark() takes colors only, so it goes into each stop, not around the gradients
+  const pick = (key: keyof typeof NOIR_BG.dark) => byTheme(theme, NOIR_BG.dark[key], NOIR_BG.light[key])
+  return `radial-gradient(ellipse 70% 55% at 12% 0%, ${pick('glow')}, transparent 70%), `
+    + `radial-gradient(ellipse 60% 50% at 100% 100%, ${pick('cool')}, transparent 70%), ${pick('base')}`
+}
 
 /** Set the palette on an element, or clear it when there is none. */
 export function applyPalette(el: HTMLElement, vars: Record<string, string> | undefined) {
