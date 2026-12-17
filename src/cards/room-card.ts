@@ -5,6 +5,7 @@ import { areaEntities, entityIndex, hideOf, roomSummary, type RoomSummary } from
 import { HVAC_ICONS, entityIcon, entityName, hvacColor, isActive, isUnavailable, stateColor } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { t } from '../i18n'
+import { defaultRoomPicture } from '../room-pictures'
 import type { HassEntity } from '../types'
 
 interface RoomCardConfig extends BaseConfig {
@@ -167,7 +168,9 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
   protected watched() {
     const own = entityIndex(this.hass!, this.config!.hide_labels).byArea.get(this.config!.area) ?? []
     // The picture darkens after sunset
-    return this.config!.pictures !== false && this.hass!.areas[this.config!.area]?.picture ? [...own, 'sun.sun'] : own
+    const area = this.hass!.areas[this.config!.area]
+    const pictured = area?.picture || this.config!.look === 'noir'
+    return this.config!.pictures !== false && pictured ? [...own, 'sun.sun'] : own
   }
 
   private get summary() {
@@ -246,6 +249,8 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     const picture = pictures ? area.picture : undefined
     const camera = pictures && !picture ? this.camera() : undefined
     const still = camera?.attributes.entity_picture as string | undefined
+    // Last, a bundled picture of the kind of room its name or icon says, or a neutral room
+    const stock = pictures && !picture && !still ? defaultRoomPicture(area) : undefined
     const night = this.hass!.states['sun.sun']?.state === 'below_horizon'
     const pillTarget = s.climate ?? s.temperature?.entity
     const stop = (e: Event) => e.stopPropagation()
@@ -263,8 +268,8 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
         <div class="nr-title"><strong>${area.name}</strong><span>${this.noirLine(s)}</span></div>
         ${this.config!.path ? html`<ha-icon class="nr-chev" icon="mdi:chevron-right"></ha-icon>` : nothing}
       </div>
-      ${picture || still ? html`<div class="nr-pic">
-        ${picture ? html`<span class="bg" style=${`--pic: url("${picture.replace(/"/g, '%22')}")`}></span>` : html`<img src=${still!} alt="" loading="lazy">`}
+      ${picture || still || stock ? html`<div class="nr-pic">
+        ${picture || stock ? html`<span class="bg" style=${`--pic: url("${(picture ?? stock)!.replace(/"/g, '%22')}")`}></span>` : html`<img src=${still!} alt="" loading="lazy">`}
         ${camera ? html`<span class="nr-live">${t(this.hass, 'cam.live')}</span>` : nothing}
         ${pill}
         ${this.renderDots(s, 6)}

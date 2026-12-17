@@ -151,7 +151,7 @@ strategy:
   title: Home              # otherwise the name under Settings → Dashboards
   theme: auto              # auto | dark | light, auto follows HA's dark mode
   look: harmony            # harmony | paper: graphite with orange for what is on, flat cards with a hairline, Archivo typeface
-                           # | noir: near black with a warm lamp glow, mint for what is switched, dotted dimmers, Outfit typeface, room cards with the room's picture or a camera still
+                           # | noir: near black with a warm lamp glow, mint for what is switched, dotted dimmers, Outfit typeface, room cards with the room's picture, a camera still or a bundled picture of its kind of room (a neutral room when its name says nothing)
   glass: false             # frosted-glass cards, with a soft light in the muted accent color behind them
   device_cards: true       # a device with many settings (coffee machine, robot vacuum) as one card on its room page
   climate_overview: true   # the house above the climate page's rooms: average, coldest and warmest room, rooms below target
@@ -376,6 +376,7 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/styles/tokens.ts` | colors, card shape, glass |
 | `src/styles/paper.ts` | the Paper look and its typeface |
 | `src/styles/noir.ts` | the Noir look and its typeface |
+| `src/room-kind.ts`, `src/room-pictures.ts`, `assets/rooms/` | the kind of room an area is by its name or icon, and the bundled AI-generated pictures for Noir room cards |
 | `src/cards/light-detail.ts` | the dial a light opens in the window |
 | `src/cards/climate-detail.ts` | the dial a thermostat opens in the window |
 | `src/cards/lock-detail.ts`, `vacuum-detail.ts`, `sensor-detail.ts`, `camera-detail.ts` | the windows of a lock, a robot vacuum, an on/off sensor and a camera; `detail-base.ts`, `src/detail.ts` and `src/styles/detail.ts` hold what they share |
@@ -389,4 +390,4 @@ Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the 
 
 The colors of the Paper look follow [Grafit Cards](https://github.com/dnlbbrg/grafit-cards) (MIT). The Archivo typeface it uses is by the Archivo Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 
-The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The detail windows (light, thermostat, lock, vacuum, sensor, camera) follow Phenomenon Studio's "Sentry" shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`).
+The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The detail windows (light, thermostat, lock, vacuum, sensor, camera) follow Phenomenon Studio's "Sentry" shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`). The default room pictures in `assets/rooms/` are AI-generated; their prompts are in `assets/rooms/README.md`.
