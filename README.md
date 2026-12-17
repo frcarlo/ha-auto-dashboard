@@ -151,7 +151,7 @@ strategy:
   title: Home              # otherwise the name under Settings → Dashboards
   theme: auto              # auto | dark | light, auto follows HA's dark mode
   look: harmony            # harmony | paper: graphite with orange for what is on, flat cards with a hairline, Archivo typeface
-                           # | noir: near black with a warm lamp glow, mint for what is switched, dotted dimmers, Outfit typeface
+                           # | noir: near black with a warm lamp glow, mint for what is switched, dotted dimmers, Outfit typeface, room cards with the room's picture or a camera still
   glass: false             # frosted-glass cards, with a soft light in the muted accent color behind them
   device_cards: true       # a device with many settings (coffee machine, robot vacuum) as one card on its room page
   climate_overview: true   # the house above the climate page's rooms: average, coldest and warmest room, rooms below target

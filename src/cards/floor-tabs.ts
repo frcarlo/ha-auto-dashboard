@@ -93,6 +93,8 @@ export class AdFloorTabs extends BaseCard<FloorTabsConfig> {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
       gap: var(--row-gap, 8px) var(--column-gap, 8px); grid-auto-rows: calc(var(--row-height, 56px) * 2 + var(--row-gap, 8px));
     }
+    /* Noir's room cards are wider and four rows high, for the picture beneath the head */
+    :host([noir]) .rooms { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-rows: calc(var(--row-height, 56px) * 4 + var(--row-gap, 8px) * 3); }
   `]
 
   getCardSize() {

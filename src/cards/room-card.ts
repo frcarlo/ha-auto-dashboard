@@ -4,6 +4,7 @@ import { BaseCard, gestures, type BaseConfig } from './base'
 import { areaEntities, entityIndex, hideOf, roomSummary, type RoomSummary } from '../model'
 import { HVAC_ICONS, entityIcon, entityName, hvacColor, isActive, isUnavailable, stateColor } from '../presentation'
 import { tokens } from '../styles/tokens'
+import { t } from '../i18n'
 import type { HassEntity } from '../types'
 
 interface RoomCardConfig extends BaseConfig {
@@ -81,6 +82,64 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     }
     .photo .area-icon { opacity: 0.7; }
     @media (prefers-reduced-motion: reduce) { .photo .pic { transition: none; } }
+    /*
+     * Noir, after Nixtio's "Smart House" shot: the room's icon in a soft square, its name and what is on, the climate
+     * as a pill and a chevron in the head; beneath, the room's picture or a camera's still with "Live" on it, and the
+     * status dots as glass over its bottom. Without a picture the dots sit under a large temperature.
+     */
+    .card.nr { flex-direction: column; gap: 12px; padding: 14px; }
+    .nr-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .nr-icon {
+      flex: none; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center;
+      background: rgba(var(--ad-on-surface), 0.06); box-shadow: inset 0 0 0 1px rgba(var(--ad-on-surface), 0.08);
+    }
+    .nr-icon ha-icon { --mdc-icon-size: 24px; opacity: var(--ad-o2); }
+    .lit .nr-icon { background: rgba(var(--ad-warning), 0.16); box-shadow: inset 0 0 0 1px rgba(var(--ad-warning), 0.3); }
+    .lit .nr-icon ha-icon { color: rgb(var(--ad-warning)); opacity: 1; }
+    .nr-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .nr-title strong { font-size: var(--ad-fs-l); font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nr-title span { font-size: var(--ad-fs-s); opacity: var(--ad-o2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lit .nr-title span { color: rgb(var(--ad-warning)); opacity: 1; }
+    /* Climate: glass over the picture's top right; without a picture a large reading above the dots */
+    .nr-pill {
+      all: unset; display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 999px; cursor: pointer;
+      font-size: var(--ad-fs-s); font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .nr-pill span { display: inline-flex; align-items: center; gap: 2px; }
+    .nr-pill ha-icon { --mdc-icon-size: 16px; opacity: 0.7; }
+    .nr-pill small { font-size: var(--ad-fs-xs); opacity: 0.7; }
+    .nr-pill:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
+    .nr-pic .nr-pill {
+      position: absolute; right: 10px; top: 10px; z-index: 1; color: #fff; background: rgba(10, 12, 12, 0.5);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .nr-body .nr-pill { align-self: flex-start; padding: 0; gap: 14px; font-size: var(--ad-fs-m); position: relative; }
+    .nr-body .nr-pill .t { font-size: 2.4em; font-weight: 300; letter-spacing: -0.03em; line-height: 1; }
+    .nr-body .nr-pill .t ha-icon { display: none; }
+    .nr-body .nr-pill .t small { font-size: 0.4em; align-self: flex-start; margin-top: 0.2em; }
+    .nr-chev { flex: none; --mdc-icon-size: 20px; opacity: 0.45; }
+
+    .nr-pic { position: relative; flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: #0b0d0d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+    .nr-pic img, .nr-pic .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .nr-pic .bg { background: center / cover no-repeat var(--pic); }
+    .nr-pic img, .nr-pic .bg { filter: saturate(0.75) brightness(0.8); transition: filter 0.6s ease; }
+    .night .nr-pic img, .night .nr-pic .bg { filter: saturate(0.55) brightness(0.55); }
+    .lit .nr-pic img, .lit .nr-pic .bg { filter: none; }
+    .nr-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent 45%); pointer-events: none; }
+    .nr-live {
+      position: absolute; left: 10px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px;
+      border-radius: 999px; font-size: var(--ad-fs-xs); color: #fff; background: rgba(10, 12, 12, 0.5);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+    .nr-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
+    .nr-pic .dots { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 1; height: 28px; }
+    .nr-pic .dot:not(.primary, .warning, .info, .error, .success) {
+      background: rgba(10, 12, 12, 0.45); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    }
+    .nr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; position: relative; }
+    .nr-body .watermark { position: absolute; right: -6px; bottom: -10px; --mdc-icon-size: 110px; opacity: 0.05; pointer-events: none; }
+
     /* Narrow cards (phones, 4-up rows) drop the ± column; the climate dot still opens more-info */
     @container (max-width: 170px) {
       .temp-ctl { display: none; }
@@ -94,7 +153,15 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
   })
 
   getGridOptions() {
-    return { columns: 6, rows: 2, min_columns: 4, min_rows: 2 }
+    // Noir: two to a floor section and high enough for the room's picture beneath its head
+    return this.config?.look === 'noir' ? { columns: 12, rows: 4, min_columns: 6, min_rows: 3 } : { columns: 6, rows: 2, min_columns: 4, min_rows: 2 }
+  }
+
+  /** A camera in the room whose still stands in for a picture: not a snapshot, one that has a picture */
+  private camera(): HassEntity | undefined {
+    const cameras = areaEntities(this.hass!, this.config!.area, hideOf(this.config!))
+      .filter(e => e.entity_id.startsWith('camera.') && !isUnavailable(e) && typeof e.attributes.entity_picture === 'string')
+    return cameras.find(e => !/snapshot|schnappsch|screenshot/.test(`${e.entity_id} ${entityName(e)}`.toLowerCase())) ?? cameras[0]
   }
 
   protected watched() {
@@ -139,9 +206,81 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     return [...s.status].sort((a, b) => Number(alerting(b)) - Number(alerting(a))).slice(0, Math.max(free, 0))
   }
 
+  /** The dots: lights, climate and what needs a look (an open window, an unlocked door) */
+  private renderDots(s: RoomSummary, free = 4) {
+    const lit = s.lights.some(l => l.state === 'on')
+    const climate = s.climate
+    const lightsOn = s.lights.filter(l => l.state === 'on').length
+    const busy = s.lights.some(l => this.waiting(l.entity_id))
+    const alerting = (e: HassEntity) => e.entity_id.startsWith('lock.') ? !isActive(e) : isActive(e)
+    const status = [...s.status].sort((a, b) => Number(alerting(b)) - Number(alerting(a)))
+      .slice(0, Math.max(free - (s.lights.length ? 1 : 0) - (climate ? 1 : 0), 0))
+    return html`<div class="dots">
+      ${s.lights.length ? this.dot(s.lights[0]!, lit ? 'mdi:lightbulb' : 'mdi:lightbulb-outline', lit ? 'warning' : '',
+        s.lights.length > 1 ? `${lightsOn}/${s.lights.length}` : entityName(s.lights[0]), busy) : nothing}
+      ${climate ? this.dot(climate, HVAC_ICONS[climate.state] ?? 'mdi:thermostat', hvacColor(climate.state) === 'muted' ? '' : hvacColor(climate.state),
+        this.hass!.formatEntityState?.(climate) ?? climate.state) : nothing}
+      ${status.map(e => {
+        const active = isActive(e)
+        const color = e.entity_id.startsWith('lock.') ? (active ? '' : 'warning') : (active ? stateColor(e, true) : '')
+        return this.dot(e, entityIcon(e, active), color, `${entityName(e)}: ${this.hass!.formatEntityState?.(e) ?? e.state}`)
+      })}
+    </div>`
+  }
+
+  /** What the head says under the name: the lights on, else what needs a look, else that all is quiet */
+  private noirLine(s: RoomSummary) {
+    const on = s.lights.filter(l => l.state === 'on').length
+    if (on) return on === 1 && s.lights.length === 1 ? t(this.hass, 'nr.light_on') : t(this.hass, 'nr.lights_on', { n: on, of: s.lights.length })
+    const alert = s.status.find(e => (e.entity_id.startsWith('lock.') ? !isActive(e) : isActive(e)))
+    if (alert) return `${entityName(alert)}: ${this.hass!.formatEntityState?.(alert) ?? alert.state}`
+    return s.lights.length ? t(this.hass, 'nr.lights_off') : t(this.hass, 'all_quiet')
+  }
+
+  private renderNoir() {
+    const area = this.hass!.areas[this.config!.area]!
+    const s = this.summary
+    const lit = s.lights.some(l => l.state === 'on')
+    const busy = s.lights.some(l => this.waiting(l.entity_id))
+    const pictures = this.config!.pictures !== false
+    const picture = pictures ? area.picture : undefined
+    const camera = pictures && !picture ? this.camera() : undefined
+    const still = camera?.attributes.entity_picture as string | undefined
+    const night = this.hass!.states['sun.sun']?.state === 'below_horizon'
+    const pillTarget = s.climate ?? s.temperature?.entity
+    const stop = (e: Event) => e.stopPropagation()
+    const pill = s.temperature || s.humidity ? html`<button class="nr-pill" @pointerdown=${stop}
+      @click=${(e: Event) => { stop(e); if (pillTarget) this.moreInfo(pillTarget.entity_id) }}>
+      ${s.temperature ? html`<span class="t"><ha-icon icon="mdi:thermometer"></ha-icon>${this.number(s.temperature.value)}<small>${s.temperature.unit}</small></span>` : nothing}
+      ${s.humidity ? html`<span><ha-icon icon="mdi:water-percent"></ha-icon>${this.number(s.humidity.value, 0)}<small>${s.humidity.unit}</small></span>` : nothing}
+    </button>` : nothing
+    return html`<div class="card nr ${lit ? 'lit' : ''} ${night ? 'night' : ''}" role="button" tabindex="0" aria-label=${area.name}
+      @pointerdown=${this.tap.down} @pointerup=${this.tap.up} @pointerleave=${this.tap.up}
+      @click=${this.tap.click}
+      @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && this.config!.path && this.navigate(this.config!.path)}>
+      <div class="nr-head">
+        <span class="nr-icon"><ha-icon icon=${area.icon ?? 'mdi:texture-box'}></ha-icon></span>
+        <div class="nr-title"><strong>${area.name}</strong><span>${this.noirLine(s)}</span></div>
+        ${this.config!.path ? html`<ha-icon class="nr-chev" icon="mdi:chevron-right"></ha-icon>` : nothing}
+      </div>
+      ${picture || still ? html`<div class="nr-pic">
+        ${picture ? html`<span class="bg" style=${`--pic: url("${picture.replace(/"/g, '%22')}")`}></span>` : html`<img src=${still!} alt="" loading="lazy">`}
+        ${camera ? html`<span class="nr-live">${t(this.hass, 'cam.live')}</span>` : nothing}
+        ${pill}
+        ${this.renderDots(s, 6)}
+      </div>` : html`<div class="nr-body">
+        <ha-icon class="watermark" icon=${area.icon ?? 'mdi:texture-box'}></ha-icon>
+        ${pill}
+        ${this.renderDots(s, 6)}
+      </div>`}
+      ${busy ? html`<span class="sweep"></span>` : nothing}
+    </div>`
+  }
+
   protected render() {
     const area = this.hass!.areas[this.config!.area]
     if (!area) return nothing
+    if (this.config!.look === 'noir') return this.renderNoir()
     const s = this.summary
     const lit = s.lights.some(l => l.state === 'on')
     const climate = s.climate
