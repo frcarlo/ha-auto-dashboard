@@ -389,7 +389,7 @@ export class AdCameras extends BaseCard<CamerasCardConfig> {
             ` : html`<div class="empty">${t(hass, 'cam.none_today')}</div>`}
           </div>` : nothing}
           ${(camera.lights ?? []).map(id => this.control(id))}
-          <button class="card control" @click=${() => this.moreInfo(entity)}>
+          <button class="card control" @click=${() => this.moreInfo(entity, true)}>
             <span class="line"><ha-icon icon="mdi:cctv"></ha-icon></span>
             <span class="title">${t(hass, 'cam.more')}</span>
             <span class="hint">${t(hass, 'cam.more_sub')}</span>

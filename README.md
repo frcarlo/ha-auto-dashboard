@@ -297,6 +297,15 @@ Lights open the dashboard's own dial without any entry: a ring as bright as the 
 
 Thermostats open a dial of their own as well: an arc from cold (blue) to warm (red) with a knob on the target and a small mark where the room is now. In the middle the target, large, with what the thermostat does above it and the room's temperature and humidity beneath (the thermostat's own, else a humidity sensor in its room). Dragging along the arc, the arrow keys or −/+ set the target; taps on −/+ are sent together after a short pause. Beneath, its modes (off, heat, auto …) and presets with their temperatures, as far as it offers them. `climate: false` brings back HA's dialog.
 
+Locks, robot vacuums, on/off sensors and cameras open windows of their own too, each led by a large disc in the state's color:
+
+- **Lock:** green locked, amber unlocked or open, red jammed. A tap on the disc locks or unlocks; beneath, lock, unlock and, where the lock can, open the door. Unlocking and opening ask for a second tap. The door contact beside it (of the lock's own device, else the one door contact in its room) and the battery show under the state. A lock that wants a code sends you to HA's dialog, which has the keypad.
+- **Robot vacuum:** the disc breathes while it cleans, a tap starts or pauses it. Start, stop, back to the dock, spot and locate as round buttons as far as it supports them, its suction power and other choices of the device (mopping) as chips, the battery and its readings (area, time) beneath.
+- **On/off sensor** (water leak, smoke, door, motion): green while all is well and red when an alarm sensor (water, smoke, gas, CO, problem, tamper …) goes on; doors and motion in amber. Beneath, the last 24 hours as a strip with the times it went on, the battery and the other readings of its device.
+- **Camera:** the live picture large (HA's own player, the still beneath until the stream runs) with "Live" and the time on it, what it sees right now as chips over the picture, round buttons at its side for full screen, the lights at the camera and HA's dialog for recordings and settings, and beneath what it noticed today.
+
+Each type goes back to HA's dialog with its own entry, e.g. `binary_sensor: false` or `camera: false`.
+
 The window opens for taps on the dashboard's own cards, on HA's cards between them and in the quick search. The ⋮ button in its head opens HA's dialog after all, for settings, history and related entities. In Chrome and Edge on a computer, the player's window has a button that pops it out of the browser: a small window of its own that stays on top of all others and can be moved anywhere on the desktop. It stays live while the dashboard's tab is open, even in the background; closing the tab closes it too. Other browsers, the Companion app and phones don't have such windows, so the button doesn't show there. In the editor the rules are under "Pages" → "Window on tap"; it offers the cards that have registered with HA's card picker. Options beyond a card's type stay in the YAML.
 
 ### Users
@@ -369,6 +378,7 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/styles/noir.ts` | the Noir look and its typeface |
 | `src/cards/light-detail.ts` | the dial a light opens in the window |
 | `src/cards/climate-detail.ts` | the dial a thermostat opens in the window |
+| `src/cards/lock-detail.ts`, `vacuum-detail.ts`, `sensor-detail.ts`, `camera-detail.ts` | the windows of a lock, a robot vacuum, an on/off sensor and a camera; `detail-base.ts`, `src/detail.ts` and `src/styles/detail.ts` hold what they share |
 | `src/cards/*` | `ad-tile`, `ad-room-card`, `ad-status-bar`, `ad-header`, `ad-nav-bar` and the page cards |
 
 ## Release
@@ -379,4 +389,4 @@ Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the 
 
 The colors of the Paper look follow [Grafit Cards](https://github.com/dnlbbrg/grafit-cards) (MIT). The Archivo typeface it uses is by the Archivo Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 
-The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The light and thermostat dials follow the ones in Phenomenon Studio's "Sentry" shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`).
+The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The detail windows (light, thermostat, lock, vacuum, sensor, camera) follow Phenomenon Studio's "Sentry" shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`).

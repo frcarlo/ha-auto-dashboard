@@ -35,6 +35,10 @@ import { AdArrange } from './cards/arrange'
 import { AdTv } from './cards/tv'
 import { AdLightDetail } from './cards/light-detail'
 import { AdClimateDetail } from './cards/climate-detail'
+import { AdLockDetail } from './cards/lock-detail'
+import { AdVacuumDetail } from './cards/vacuum-detail'
+import { AdSensorDetail } from './cards/sensor-detail'
+import { AdCameraDetail } from './cards/camera-detail'
 import { AdRow } from './cards/row'
 import { AdCalendar } from './cards/calendar'
 import { AdLists } from './cards/lists'
@@ -116,6 +120,10 @@ define('ad-arrange', AdArrange)
 define('ad-tv', AdTv)
 define('ad-light-detail', AdLightDetail)
 define('ad-climate-detail', AdClimateDetail)
+define('ad-lock-detail', AdLockDetail)
+define('ad-vacuum-detail', AdVacuumDetail)
+define('ad-sensor-detail', AdSensorDetail)
+define('ad-camera-detail', AdCameraDetail)
 define('ad-row', AdRow)
 define('ad-calendar', AdCalendar)
 define('ad-lists', AdLists)

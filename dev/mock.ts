@@ -508,13 +508,21 @@ const deviceDefs: DeviceDef[] = [
   },
   {
     id: 'dev-sauger', name: 'Saugroboter', model: 'S8 Pro', area: 'flur', platform: 'roborock', entities: [
-      ['vacuum.saugroboter', 'docked', { friendly_name: 'Saugroboter', supported_features: 14204 }],
+      ['vacuum.saugroboter', 'docked', { friendly_name: 'Saugroboter', supported_features: 14204 | 32, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] }],
       ['select.saugroboter_saugstarke', 'balanced', { friendly_name: 'Saugroboter Saugstärke', options: ['quiet', 'balanced', 'turbo', 'max'] }],
       ['select.saugroboter_wischen', 'standard', { friendly_name: 'Saugroboter Wischen', options: ['off', 'low', 'standard', 'intense', 'deep'] }],
       ['button.saugroboter_lokalisieren', 'unknown', { friendly_name: 'Saugroboter Finden' }],
       ['sensor.saugroboter_akku', '87', { friendly_name: 'Saugroboter Akku', unit_of_measurement: '%', device_class: 'battery' }],
       ['sensor.saugroboter_flache', '42', { friendly_name: 'Saugroboter Fläche', unit_of_measurement: 'm²' }],
       ['sensor.saugroboter_dauer', '38', { friendly_name: 'Saugroboter Dauer', unit_of_measurement: 'min', device_class: 'duration' }],
+    ],
+  },
+  // A water leak detector under the sink: dry, with its battery and temperature
+  {
+    id: 'dev-leck', name: 'Wassermelder Küche', area: 'kuche', platform: 'zha', entities: [
+      ['binary_sensor.wassermelder_kuche', 'off', { friendly_name: 'Wassermelder Küche', device_class: 'moisture' }],
+      ['sensor.wassermelder_kuche_batterie', '100', { friendly_name: 'Wassermelder Küche Batterie', device_class: 'battery', unit_of_measurement: '%' }],
+      ['sensor.wassermelder_kuche_temperatur', '19.4', { friendly_name: 'Wassermelder Küche Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }],
     ],
   },
   // PS5-MQTT: the console's power, and what the PSN account on it plays
@@ -871,7 +879,8 @@ export function createHass(dark: boolean, options: { presetSchedule?: boolean } 
     panels: { d5369777_music_assistant: { url_path: 'd5369777_music_assistant', config: { addon: 'd5369777_music_assistant' } } },
     formatEntityState: (e: HassEntity) => {
       const map: Record<string, string> = {
-        on: 'An', off: 'Aus', open: 'Offen', closed: 'Geschlossen', locked: 'Verriegelt', unlocked: 'Entriegelt',
+        on: 'An', off: 'Aus', open: 'Offen', closed: 'Geschlossen', locked: 'Verriegelt', unlocked: 'Entriegelt', jammed: 'Blockiert',
+        docked: 'Angedockt', cleaning: 'Saugt', returning: 'Kehrt zurück', idle: 'Untätig', error: 'Fehler',
         playing: 'Spielt', paused: 'Pausiert', heat: 'Heizen', armed_home: 'Scharf (zu Hause)', disarmed: 'Unscharf', triggered: 'Ausgelöst', partlycloudy: 'Teilweise bewölkt', unavailable: 'Nicht verfügbar',
       }
       const unit = e.attributes.unit_of_measurement
@@ -1100,7 +1109,8 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
     if (service === 'turn_off') state = 'off'
     if (service === 'select_option') state = String(data.option)
     if (service === 'set_value') state = String(data.value)
-    if (domain === 'vacuum') state = ({ start: 'cleaning', pause: 'paused', return_to_base: 'returning' } as Record<string, string>)[service] ?? state
+    if (domain === 'vacuum') state = ({ start: 'cleaning', pause: 'paused', stop: 'idle', return_to_base: 'returning' } as Record<string, string>)[service] ?? state
+    if (domain === 'vacuum' && data.fan_speed) attributes.fan_speed = data.fan_speed
     // A timer runs from its duration, or from what was left when it was paused
     if (domain === 'timer') {
       const hms = (v: unknown) => String(v ?? '0:00:00').split(':').reduce((sum, n) => sum * 60 + Number(n), 0) * 1000

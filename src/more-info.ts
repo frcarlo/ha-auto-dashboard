@@ -5,6 +5,7 @@
 import { domainOf } from './presentation'
 import type { Tv } from './appliances'
 import type { TvApp } from './tv-apps'
+import type { CameraInfo } from './cameras'
 
 /** A card as in a dashboard's YAML; the tapped entity is filled in when it names none */
 export type MoreInfoCard = { type: string } & Record<string, unknown>
@@ -24,8 +25,10 @@ export interface MoreInfoSettings {
   /** The TVs: a tap on one opens its remote */
   tvs?: Tv[]
   tv_apps?: TvApp[]
-  /** Lights and thermostats open the dashboard's own dials (cards/light-detail.ts, climate-detail.ts) unless a rule says otherwise */
+  /** Lights, thermostats, locks, vacuums, on/off sensors and cameras open the dashboard's own windows (cards/light-detail.ts, climate-detail.ts) unless a rule says otherwise */
   details?: boolean
+  /** The cameras as the camera page knows them, with their detections and lights, for the camera's window */
+  cameras?: CameraInfo[]
 }
 
 /** The TV an entity belongs to: its player, its remote, or the same set through another integration */
@@ -47,7 +50,10 @@ export function withEntity(card: MoreInfoCard, entityId: string): MoreInfoCard {
 }
 
 /** The dashboard's own detail cards, per device type */
-const DETAILS: Record<string, string> = { light: 'custom:ad-light-detail', climate: 'custom:ad-climate-detail' }
+const DETAILS: Record<string, string> = {
+  light: 'custom:ad-light-detail', climate: 'custom:ad-climate-detail', lock: 'custom:ad-lock-detail',
+  vacuum: 'custom:ad-vacuum-detail', binary_sensor: 'custom:ad-sensor-detail', camera: 'custom:ad-camera-detail',
+}
 
 /** What opens for the entity, or nothing for HA's own dialog */
 export function moreInfoFor(settings: MoreInfoSettings | undefined, entityId: string): MoreInfoTarget | undefined {
@@ -59,7 +65,10 @@ export function moreInfoFor(settings: MoreInfoSettings | undefined, entityId: st
   const tv = rule === undefined ? tvOf(settings.tvs, entityId) : undefined
   if (tv) return { kind: 'card', card: { type: 'custom:ad-tv', tv, ...(settings.tv_apps ? { apps: settings.tv_apps } : {}) } }
   const detail = rule === undefined && settings.details ? DETAILS[domainOf(entityId)] : undefined
-  if (detail) return { kind: 'card', card: { type: detail, entity: entityId } }
+  if (detail) {
+    const camera = domainOf(entityId) === 'camera' ? settings.cameras?.find(c => c.entity === entityId) : undefined
+    return { kind: 'card', card: { type: detail, entity: entityId, ...(camera ? { camera } : {}) } }
+  }
   const speaker = domainOf(entityId) === 'media_player'
   if (rule === 'player') return speaker ? { kind: 'player' } : undefined
   return speaker && settings.players.some(p => p.entity === entityId) ? { kind: 'player' } : undefined
