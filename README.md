@@ -293,6 +293,10 @@ A tap on a device usually opens Home Assistant's dialog. `more_info` puts someth
 - **`player`:** the dashboard's own player for a speaker: the big view of the music page with cover, lyrics and the bar, plus the queue and the speakers to group or switch to. Speakers that play music (Music Assistant, Spotify) open it without any entry; `media_player: false` turns that off.
 - **`false`:** HA's dialog.
 
+Lights open the dashboard's own dial without any entry: a ring as bright as the light with a scale of dots around it and the lamp in the middle, glowing as bright. Dragging along the ring (or the arrow keys) dims it, a tap on the lamp switches it. Lights with white or color modes get a strip from warm to cold and a row of colors beneath. `light: false` brings back HA's dialog, a card of your own for `light` replaces it.
+
+Thermostats open a dial of their own as well: an arc from cold (blue) to warm (red) with a knob on the target and a small mark where the room is now. In the middle the target, large, with what the thermostat does above it and the room's temperature and humidity beneath (the thermostat's own, else a humidity sensor in its room). Dragging along the arc, the arrow keys or −/+ set the target; taps on −/+ are sent together after a short pause. Beneath, its modes (off, heat, auto …) and presets with their temperatures, as far as it offers them. `climate: false` brings back HA's dialog.
+
 The window opens for taps on the dashboard's own cards, on HA's cards between them and in the quick search. The ⋮ button in its head opens HA's dialog after all, for settings, history and related entities. In Chrome and Edge on a computer, the player's window has a button that pops it out of the browser: a small window of its own that stays on top of all others and can be moved anywhere on the desktop. It stays live while the dashboard's tab is open, even in the background; closing the tab closes it too. Other browsers, the Companion app and phones don't have such windows, so the button doesn't show there. In the editor the rules are under "Pages" → "Window on tap"; it offers the cards that have registered with HA's card picker. Options beyond a card's type stay in the YAML.
 
 ### Users
@@ -362,15 +366,17 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/personal.ts` | users' own settings |
 | `src/styles/tokens.ts` | colors, card shape, glass |
 | `src/styles/paper.ts` | the Paper look and its typeface |
+| `src/styles/noir.ts` | the Noir look and its typeface |
+| `src/cards/light-detail.ts` | the dial a light opens in the window |
+| `src/cards/climate-detail.ts` | the dial a thermostat opens in the window |
 | `src/cards/*` | `ad-tile`, `ad-room-card`, `ad-status-bar`, `ad-header`, `ad-nav-bar` and the page cards |
 
 ## Release
 
-| `src/styles/noir.ts` | the Noir look and its typeface |
 Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the version, builds and attaches `auto-dashboard.js` to the release. HACS downloads the file from there.
 
 ## Credits
 
 The colors of the Paper look follow [Grafit Cards](https://github.com/dnlbbrg/grafit-cards) (MIT). The Archivo typeface it uses is by the Archivo Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 
-The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`).
+The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The light and thermostat dials follow the ones in Phenomenon Studio's "Sentry" shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`).

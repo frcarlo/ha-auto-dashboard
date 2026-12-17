@@ -14,6 +14,20 @@ describe('more_info rules', () => {
     expect(moreInfoFor(undefined, 'media_player.buero')).toBeUndefined()
   })
 
+  it('opens the own dial for thermostats too, and nothing own for other types', () => {
+    expect(moreInfoFor({ players, details: true }, 'climate.bad')).toEqual({ kind: 'card', card: { type: 'custom:ad-climate-detail', entity: 'climate.bad' } })
+    expect(moreInfoFor({ players, details: true, rules: { climate: false } }, 'climate.bad')).toBeUndefined()
+    expect(moreInfoFor({ players, details: true }, 'cover.bad')).toBeUndefined()
+  })
+
+  it('opens the own dial for lights when the dashboard has it, unless a rule says otherwise', () => {
+    expect(moreInfoFor({ players, details: true }, 'light.kitchen')).toEqual({ kind: 'card', card: { type: 'custom:ad-light-detail', entity: 'light.kitchen' } })
+    expect(moreInfoFor({ players, details: true }, 'switch.kitchen')).toBeUndefined()
+    expect(moreInfoFor({ players, details: true, rules: { light: false } }, 'light.kitchen')).toBeUndefined()
+    expect(moreInfoFor({ players, details: true, rules: { 'light.kitchen': false } }, 'light.kitchen')).toBeUndefined()
+    expect(moreInfoFor({ players, details: true, rules: { light: { type: 'tile' } } }, 'light.kitchen')).toEqual({ kind: 'card', card: { type: 'tile', entity: 'light.kitchen' } })
+  })
+
   it('false keeps HA\'s dialog, also for music speakers', () => {
     expect(moreInfoFor({ players, rules: { media_player: false } }, 'media_player.buero')).toBeUndefined()
   })

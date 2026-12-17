@@ -2,12 +2,18 @@
 import type { HassEntity, HomeAssistant } from '../src/types'
 import { PS_DAYS, effectiveRuns, psDayOf, type PsBlock, type PsState, type PsZone } from '../src/preset-schedule'
 
+/** Hue and saturation as rgb, for a light set to a color */
+const hsRgb = ([h, s]: [number, number]) => {
+  const f = (n: number) => { const k = (n + h / 30) % 12; const a = (s / 100) * 0.5; return Math.round(255 * (0.5 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))) }
+  return [f(0), f(8), f(4)]
+}
+
 type Def = [entityId: string, state: string, attributes: Record<string, unknown>, area: string, extra?: Record<string, unknown>]
 
 const defs: Def[] = [
   ['light.wohnzimmer_decke', 'on', { friendly_name: 'Wohnzimmer Decke', brightness: 180, supported_color_modes: ['brightness'] }, 'wohnzimmer'],
-  ['light.wohnzimmer_stehlampe', 'off', { friendly_name: 'Stehlampe', supported_color_modes: ['color_temp'] }, 'wohnzimmer'],
-  ['climate.wohnzimmer', 'heat', { friendly_name: 'Wohnzimmer Thermostat', current_temperature: 21.4, temperature: 22, hvac_action: 'heating', target_temp_step: 0.5 }, 'wohnzimmer'],
+  ['light.wohnzimmer_stehlampe', 'off', { friendly_name: 'Stehlampe', supported_color_modes: ['color_temp', 'hs'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500, color_temp_kelvin: 2700 }, 'wohnzimmer'],
+  ['climate.wohnzimmer', 'heat', { friendly_name: 'Wohnzimmer Thermostat', current_temperature: 21.4, temperature: 22, hvac_action: 'heating', target_temp_step: 0.5, hvac_modes: ['off', 'heat', 'auto'], min_temp: 7, max_temp: 30 }, 'wohnzimmer'],
   ['sensor.wohnzimmer_temperatur', '21.3', { friendly_name: 'Wohnzimmer Temperatur', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, 'wohnzimmer'],
   ['sensor.wohnzimmer_luftfeuchte', '48', { friendly_name: 'Wohnzimmer Luftfeuchte', device_class: 'humidity', unit_of_measurement: '%' }, 'wohnzimmer'],
   ['sensor.wohnzimmer_co2', '612', { friendly_name: 'Wohnzimmer CO2', device_class: 'carbon_dioxide', unit_of_measurement: 'ppm' }, 'wohnzimmer'],
@@ -567,7 +573,7 @@ const deviceDefs: DeviceDef[] = [
   {
     id: 'dev-vtherm-schlafzimmer', name: 'VThermostat Schlafzimmer', area: 'schlafzimmer', platform: 'versatile_thermostat', entities: [
       ['climate.vthermostat_schlafzimmer', 'heat', {
-        friendly_name: 'Heizung', current_temperature: 18.2, temperature: 21, hvac_action: 'heating', hvac_mode: 'heat', target_temp_step: 0.5, min_temp: 7, max_temp: 30,
+        friendly_name: 'Heizung', current_temperature: 18.2, temperature: 21, hvac_action: 'heating', hvac_mode: 'heat', hvac_modes: ['off', 'heat'], target_temp_step: 0.5, min_temp: 7, max_temp: 30,
         preset_modes: ['none', 'frost', 'eco', 'comfort', 'boost'], preset_mode: 'comfort', ema_temp: 18.3,
         preset_temperatures: { frost_temp: 7, eco_temp: 19, comfort_temp: 21, boost_temp: 24 },
         is_over_climate: true, regulated_target_temperature: 23, is_window_configured: true,
@@ -1111,8 +1117,11 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
     }
     if (domain === 'light' && data.brightness_pct) { state = 'on'; attributes.brightness = Math.round(data.brightness_pct * 2.55) }
     if (domain === 'light' && service === 'turn_on' && !attributes.brightness) attributes.brightness = 255
+    if (domain === 'light' && data.color_temp_kelvin) { state = 'on'; attributes.color_mode = 'color_temp'; attributes.color_temp_kelvin = data.color_temp_kelvin }
+    if (domain === 'light' && data.hs_color) { state = 'on'; attributes.color_mode = 'hs'; attributes.hs_color = data.hs_color; attributes.rgb_color = hsRgb(data.hs_color) }
     if (domain === 'climate' && data.temperature !== undefined) attributes.temperature = data.temperature
     // A preset brings its own target; setting a target by hand leaves the preset
+    if (domain === 'climate' && service === 'set_hvac_mode') { state = String(data.hvac_mode); attributes.hvac_action = state === 'off' ? 'off' : 'idle' }
     if (domain === 'climate' && service === 'set_preset_mode') {
       attributes.preset_mode = data.preset_mode
       const temp = attributes.preset_temperatures?.[`${data.preset_mode}_temp`]

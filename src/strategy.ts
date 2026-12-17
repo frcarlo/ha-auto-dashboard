@@ -397,11 +397,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   }
   // Speakers open the dashboard's own player, and own rules put cards in place of HA's dialog; the bar carries them too
   const moreInfoRules = config.more_info && typeof config.more_info === 'object' && Object.keys(config.more_info).length ? config.more_info : undefined
-  const moreInfo: MoreInfoSettings | undefined = musicPlayers.length || moreInfoRules || tvs.length
-    ? {
-      players: musicPlayers, ...(moreInfoRules ? { rules: moreInfoRules } : {}),
-      ...(tvs.length ? { tvs, tv_apps: tvApps(config.tv_apps) } : {}),
-    } : undefined
+  // Lights and thermostats open the dashboard's own dials, so the window is always there
+  const moreInfo: MoreInfoSettings = {
+    players: musicPlayers, details: true, ...(moreInfoRules ? { rules: moreInfoRules } : {}),
+    ...(tvs.length ? { tvs, tv_apps: tvApps(config.tv_apps) } : {}),
+  }
   // The good-night check and leaving home: the dashboard's rooms and filters, the night scene and the alarm;
   // their buttons open them from Home
   const night = config.good_night === false ? undefined : config.good_night ?? {}
@@ -418,7 +418,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   } : undefined
   const nav = fullWidth([{
     type: 'custom:ad-nav-bar', items: navItems.filter(i => !ownHidden.has(i.path)), position, ...(config.ha_colors === false ? { ha_colors: false } : {}),
-    ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), ...(moreInfo ? { more_info: moreInfo } : {}),
+    ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), more_info: moreInfo,
     ...(goodNight ? { good_night: goodNight } : {}), ...look,
   }])
   // The nav card also reserves room for the floating bar, so it goes where the bar sits

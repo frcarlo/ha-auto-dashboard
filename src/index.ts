@@ -33,6 +33,8 @@ import { AdAppliance } from './cards/appliance'
 import { AdDevice } from './cards/device'
 import { AdArrange } from './cards/arrange'
 import { AdTv } from './cards/tv'
+import { AdLightDetail } from './cards/light-detail'
+import { AdClimateDetail } from './cards/climate-detail'
 import { AdRow } from './cards/row'
 import { AdCalendar } from './cards/calendar'
 import { AdLists } from './cards/lists'
@@ -112,6 +114,8 @@ define('ad-appliance', AdAppliance)
 define('ad-device', AdDevice)
 define('ad-arrange', AdArrange)
 define('ad-tv', AdTv)
+define('ad-light-detail', AdLightDetail)
+define('ad-climate-detail', AdClimateDetail)
 define('ad-row', AdRow)
 define('ad-calendar', AdCalendar)
 define('ad-lists', AdLists)
