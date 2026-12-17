@@ -2,9 +2,9 @@
 
 # HA Auto Dashboard
 
-A Lovelace dashboard strategy that builds the whole dashboard from your areas, floors, devices and entities. The idea is the same as Dwains Dashboard, without blueprints and add-on cards. The look comes from HArmony: a slate palette, an indigo accent, an amber glow for lights and round status buttons.
+A Lovelace dashboard strategy that builds the whole dashboard from your areas, floors, devices and entities. The idea is the same as Dwains Dashboard, without blueprints and add-on cards. The look comes from HArmony: a slate palette, an indigo accent, an amber glow for lights and round status buttons. Paper (graphite and one orange, flat) and Noir (near black with a warm glow, see below) are the other two.
 
-One ES module (about 400 KB, 110 KB gzipped); its only dependency is Lit. No other custom cards are needed.
+One ES module (about 1.8 MB, 0.9 MB gzipped, most of it the bundled room pictures); its only dependency is Lit. No other custom cards are needed.
 
 The dashboard speaks German and English and follows the language set in Home Assistant.
 
@@ -21,7 +21,22 @@ The dashboard speaks German and English and follows the language set in Home Ass
   <img src="https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/phone.png" width="21.9%" alt="Home on a phone">
 </p>
 
-*Screenshots from the development harness with sample data.*
+### The Noir look
+
+Near black with a warm lamp glow, mint for whatever is switched, and the Outfit typeface (Style → Noir).
+
+![Noir: Home with weather, climate, energy, music, scenes and appliances](https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/noir-home.jpg)
+
+![Noir room cards: each room's picture beneath its head, the climate as glass on it, lights, heating and windows along its bottom](https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/noir-rooms.jpg)
+
+![Windows of their own: a light's dial, a thermostat's arc from cold to warm, a lock's disc](https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/noir-windows.jpg)
+
+<p>
+  <img src="https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/noir-room.jpg" width="76%" alt="A room page with its card's picture behind it">
+  <img src="https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/screenshots/noir-phone.jpg" width="21.9%" alt="Noir on a phone">
+</p>
+
+*Screenshots from the development harness with sample data. The room pictures in the Noir shots are the bundled AI-generated ones.*
 
 ## What it builds
 
