@@ -4,7 +4,7 @@
 
 A Lovelace dashboard strategy that builds the whole dashboard from your areas, floors, devices and entities. The idea is the same as Dwains Dashboard, without blueprints and add-on cards. The look comes from HArmony: a slate palette, an indigo accent, an amber glow for lights and round status buttons. Paper (graphite and one orange, flat) and Noir (near black with a warm glow, see below) are the other two.
 
-One ES module (about 1.8 MB, 0.9 MB gzipped, most of it the bundled room pictures); its only dependency is Lit. No other custom cards are needed.
+One ES module (about 1.95 MB, 1.0 MB gzipped, most of it the bundled room pictures); its only dependency is Lit. No other custom cards are needed.
 
 The dashboard speaks German and English and follows the language set in Home Assistant.
 
@@ -118,7 +118,7 @@ Several taps on −/+ at a thermostat are collected and sent as one command afte
 
 **Room pictures:** a room whose area has a picture in HA (Settings › Areas › open the area) shows it behind its room card. While the lights are off the picture is dim and nearly grey, after sunset darker still; as soon as a light is on it shows in its own colors with a warm glow from the corner. The circles and readings sit on it as dark glass. `room_pictures: false` turns this off, for everyone or per user.
 
-In the Noir look the picture sits beneath the card's head. A room without a picture of its own shows a camera's still, else a bundled picture of its kind of room (by name, id or icon), else a neutral room. `room_cameras: false` leaves the camera stills out (for everyone or per user), and a picture chosen for the room in the editor ("Room pages" → "Picture on the room card", `rooms: <area>: card_picture: kitchen`) comes before everything. `room_backgrounds: true` puts each room card's picture behind its room page too, or per room with `card_background: true`/`false`; a room's own `background_image` still wins.
+In the Noir look the picture sits beneath the card's head. A room without a picture of its own shows a camera's still, else a bundled picture of its kind of room (by name, id or icon), else a neutral room. `room_cameras: false` leaves the camera stills out (for everyone or per user), and a picture chosen for the room in the editor ("Room pages" → "Picture on the room card", `rooms: <area>: card_picture: kitchen`) comes before everything. `room_backgrounds: true` puts each room card's picture behind its room page too, or per room with `card_background: true`/`false`; a room's own `background_image` still wins. `home_background: true` puts a bundled picture of a house at blue hour behind Home, in any look, as long as no `background_image` of your own is set.
 
 Using it: tap a room card to open the room page, double-tap to switch all lights in the room, tap a status circle for the more-info dialog. Tiles: a tap switches lights, switches and scenes, everything else opens more-info. A long press always opens more-info.
 
@@ -178,6 +178,7 @@ strategy:
   room_pictures: true      # room cards show the area's picture from HA: dimmed while the lights are off, darker at night
   room_cameras: true       # Noir: a camera's still on the card of a room without a picture
   room_backgrounds: false  # the room card's picture behind its room page as well
+  home_background: false   # a bundled picture of a house behind Home (no own background_image)
   background_image: /local/garden.jpg   # photo behind the cards, veiled in the page color; replaces the glass light
   primary_color: "#14b8a6" # accent color, everything else is derived from it
   ha_colors: true          # with primary_color, also color HA's header, sidebar and dialogs
@@ -397,7 +398,7 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/styles/tokens.ts` | colors, card shape, glass |
 | `src/styles/paper.ts` | the Paper look and its typeface |
 | `src/styles/noir.ts` | the Noir look and its typeface |
-| `src/room-kind.ts`, `src/room-pictures.ts`, `assets/rooms/` | the kind of room an area is by its name or icon, and the bundled AI-generated pictures for Noir room cards |
+| `src/room-kind.ts`, `src/room-pictures.ts`, `assets/rooms/` | the kind of room an area is by its name or icon, and the bundled AI-generated pictures for Noir room cards and behind Home |
 | `src/cards/light-detail.ts` | the dial a light opens in the window |
 | `src/cards/climate-detail.ts` | the dial a thermostat opens in the window |
 | `src/cards/lock-detail.ts`, `vacuum-detail.ts`, `sensor-detail.ts`, `camera-detail.ts` | the windows of a lock, a robot vacuum, an on/off sensor and a camera; `detail-base.ts`, `src/detail.ts` and `src/styles/detail.ts` hold what they share |

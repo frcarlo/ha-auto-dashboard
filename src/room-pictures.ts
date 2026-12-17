@@ -8,6 +8,7 @@ import dining from '../assets/rooms/dining.webp?inline'
 import entrance from '../assets/rooms/entrance.webp?inline'
 import garage from '../assets/rooms/garage.webp?inline'
 import garden from '../assets/rooms/garden.webp?inline'
+import home from '../assets/rooms/home.webp?inline'
 import guest from '../assets/rooms/guest.webp?inline'
 import gym from '../assets/rooms/gym.webp?inline'
 import hallway from '../assets/rooms/hallway.webp?inline'
@@ -24,6 +25,9 @@ export const PICTURES: Record<RoomKind | 'room', string> = {
   room, attic, basement, bathroom, bedroom, cinema, dining, entrance, garage, garden, guest, gym, hallway, kids, kitchen,
   laundry, living, office, terrace,
 }
+
+/** The house from its garden at blue hour, behind Home with home_background */
+export const HOME_PICTURE: string = home
 
 /** A bundled picture for the area's kind of room, or a neutral room when its name and icon say nothing */
 export function defaultRoomPicture(area: { area_id?: string; name?: string; icon?: string | null }): string {

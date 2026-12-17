@@ -1,5 +1,5 @@
 import { isRoomKind } from './room-kind'
-import { defaultRoomPicture, PICTURES } from './room-pictures'
+import { defaultRoomPicture, PICTURES, HOME_PICTURE } from './room-pictures'
 import { accessOf, intersect, ruleFor } from './access'
 import { normalizeConfig } from './config'
 import { currentDashboard, dashboardTitle, faceFor, loadPersonal, personalAllowed, withPersonal } from './personal'
@@ -823,7 +823,9 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const withOwnCards = (view: View): View => {
     const page = config.pages?.[String(view.path) as OwnCardsPage]
     // A page's own picture (pages: music: background_image) replaces the dashboard's, like a room's
-    const image = page?.background_image?.trim()
+    // home_background: the bundled house behind Home, unless a picture of the user's own is set
+    const stock = view.path === 'home' && config.home_background && !config.background_image?.trim() ? HOME_PICTURE : undefined
+    const image = page?.background_image?.trim() || stock
     if (image) view = { ...view, background: imageBackground(image, config.theme) }
     const cards = page?.cards
     if (!cards?.top?.length && !cards?.bottom?.length) return view

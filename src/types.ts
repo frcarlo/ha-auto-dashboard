@@ -244,6 +244,8 @@ export interface StrategyConfig extends Look {
   room_cameras?: boolean
   /** Room pages show their card's picture behind them (default false); rooms: <area>: card_background overrides it */
   room_backgrounds?: boolean
+  /** Home shows a bundled picture of the house behind its cards when no background_image is set (default false) */
+  home_background?: boolean
   /** Devices with many settings (coffee machine, robot vacuum) as one card on their room page (default true) */
   device_cards?: boolean
   /** The house above the climate page's rooms: average, coldest and warmest room, rooms below target (default true) */

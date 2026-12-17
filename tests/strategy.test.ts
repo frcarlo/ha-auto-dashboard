@@ -77,6 +77,18 @@ describe('generateDashboard', () => {
     expect(none.views.filter(v => String(v.path).startsWith('area-') && v.background)).toHaveLength(0)
   })
 
+  it('with home_background puts the bundled house behind Home only, unless a picture of the own is set', async () => {
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const homeImage = (d: { views: { path?: unknown; background?: unknown }[] }, path = 'home') =>
+      (d.views.find(v => v.path === path)!.background as { image?: string } | undefined)?.image
+    const on = await generate({ home_background: true })
+    expect(homeImage(on)).toMatch(/^data:image\/webp/)
+    expect(homeImage(on, 'lights')).not.toBe(homeImage(on))
+    expect(homeImage(await generate({}))).toBeUndefined()
+    expect(homeImage(await generate({ home_background: true, background_image: '/local/a.jpg' }))).toBe('/local/a.jpg')
+    expect(homeImage(await generate({ home_background: true, pages: { home: { background_image: '/local/b.jpg' } } }))).toBe('/local/b.jpg')
+  })
+
   it('with floor_tabs puts the floors as tabs into one card across the page instead', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true }, createHass(true))
     const sections = views[0]!.sections as { column_span?: number; cards: Record<string, any>[] }[]
