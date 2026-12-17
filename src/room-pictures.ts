@@ -20,8 +20,8 @@ import room from '../assets/rooms/room.webp?inline'
 import terrace from '../assets/rooms/terrace.webp?inline'
 import { roomKind, type RoomKind } from './room-kind'
 
-const PICTURES: Record<RoomKind, string> = {
-  attic, basement, bathroom, bedroom, cinema, dining, entrance, garage, garden, guest, gym, hallway, kids, kitchen,
+export const PICTURES: Record<RoomKind | 'room', string> = {
+  room, attic, basement, bathroom, bedroom, cinema, dining, entrance, garage, garden, guest, gym, hallway, kids, kitchen,
   laundry, living, office, terrace,
 }
 

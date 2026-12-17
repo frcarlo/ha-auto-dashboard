@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { roomKind } from '../src/room-kind'
-import { defaultRoomPicture } from '../src/room-pictures'
+import { isRoomKind, ROOM_KINDS, roomKind } from '../src/room-kind'
+import { defaultRoomPicture, PICTURES } from '../src/room-pictures'
 
 describe('roomKind', () => {
   it('reads German and English names', () => {
@@ -29,5 +29,10 @@ describe('roomKind', () => {
     expect(kitchen).toMatch(/^data:image\/webp;base64,/)
     expect(other).toMatch(/^data:image\/webp;base64,/)
     expect(other).not.toBe(kitchen)
+  })
+
+  it('lists every bundled picture for the picker', () => {
+    expect([...ROOM_KINDS].sort()).toEqual(Object.keys(PICTURES).sort())
+    expect([isRoomKind('room'), isRoomKind('kitchen'), isRoomKind('pool'), isRoomKind(undefined)]).toEqual([true, true, false, false])
   })
 })

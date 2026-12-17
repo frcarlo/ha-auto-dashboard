@@ -106,6 +106,10 @@ export interface RoomSettings {
   cards?: Partial<Record<CardSlot, Record<string, unknown>[]>>
   /** Picture behind this room's page instead of the dashboard's background_image */
   background_image?: string
+  /** Noir: one of the bundled pictures on this room's card, over its own picture and cameras (room-kind.ts) */
+  card_picture?: string
+  /** The card's picture behind this room's page; unset follows room_backgrounds. Its own background_image wins. */
+  card_background?: boolean
 }
 
 /** Own cards on a page under `pages: <page>:`, like a room's: plain Lovelace configs at the top or the bottom */
@@ -236,6 +240,10 @@ export interface StrategyConfig extends Look {
   type: string
   /** Room cards show the area's picture from HA behind them (default true) */
   room_pictures?: boolean
+  /** Noir room cards show a camera's still for rooms without a picture of their own (default true) */
+  room_cameras?: boolean
+  /** Room pages show their card's picture behind them (default false); rooms: <area>: card_background overrides it */
+  room_backgrounds?: boolean
   /** Devices with many settings (coffee machine, robot vacuum) as one card on their room page (default true) */
   device_cards?: boolean
   /** The house above the climate page's rooms: average, coldest and warmest room, rooms below target (default true) */

@@ -49,6 +49,34 @@ describe('generateDashboard', () => {
     expect(off.length && off.every(c => c.pictures === false)).toBe(true)
   })
 
+  it('room cards can leave out camera stills and take a chosen picture; room pages can show it behind them', async () => {
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const roomCards = (views: { sections?: unknown }[]) => (views[0]!.sections as { cards: Record<string, any>[] }[])
+      .flatMap(s => s.cards).flatMap(unpack).filter(c => c.type === 'custom:ad-room-card')
+    const plain = await generate({})
+    expect(roomCards(plain.views).every(c => c.cameras === undefined && c.picture === undefined)).toBe(true)
+    expect(plain.views.find(v => v.path === 'area-bad')!.background).toBeUndefined()
+
+    const set = await generate({ room_cameras: false, rooms: { bad: { card_picture: 'cinema' }, flur: { card_picture: 'nonsense' } } })
+    const cards = roomCards(set.views)
+    expect(cards.every(c => c.cameras === false)).toBe(true)
+    expect(cards.find(c => c.area === 'bad')!.picture).toBe('cinema')
+    expect(cards.find(c => c.area === 'flur')!.picture).toBeUndefined()
+
+    // All room pages, one switched off, one with its own background_image that wins
+    const bg = await generate({ room_backgrounds: true, rooms: { bad: { card_picture: 'cinema' }, kuche: { card_background: false }, flur: { background_image: '/local/flur.jpg' } } })
+    const image = (path: string) => (bg.views.find(v => v.path === path)!.background as { image?: string } | undefined)?.image
+    expect(image('area-bad')).toMatch(/^data:image\/webp/)
+    expect(image('area-kuche')).toBeUndefined()
+    expect(image('area-flur')).toBe('/local/flur.jpg')
+    expect(image('area-kinderzimmer')).toMatch(/^data:image\/webp/)
+    // Only one room, and none with room_pictures off
+    const one = await generate({ rooms: { bad: { card_background: true } } })
+    expect(one.views.filter(v => String(v.path).startsWith('area-') && v.background).map(v => v.path)).toEqual(['area-bad'])
+    const none = await generate({ room_pictures: false, room_backgrounds: true })
+    expect(none.views.filter(v => String(v.path).startsWith('area-') && v.background)).toHaveLength(0)
+  })
+
   it('with floor_tabs puts the floors as tabs into one card across the page instead', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true }, createHass(true))
     const sections = views[0]!.sections as { column_span?: number; cards: Record<string, any>[] }[]

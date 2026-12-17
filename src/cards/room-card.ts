@@ -5,7 +5,8 @@ import { areaEntities, entityIndex, hideOf, roomSummary, type RoomSummary } from
 import { HVAC_ICONS, entityIcon, entityName, hvacColor, isActive, isUnavailable, stateColor } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { t } from '../i18n'
-import { defaultRoomPicture } from '../room-pictures'
+import { isRoomKind } from '../room-kind'
+import { defaultRoomPicture, PICTURES } from '../room-pictures'
 import type { HassEntity } from '../types'
 
 interface RoomCardConfig extends BaseConfig {
@@ -17,6 +18,10 @@ interface RoomCardConfig extends BaseConfig {
   hide_entities?: string[]
   /** false: no area picture behind the card */
   pictures?: boolean
+  /** false: no camera still in place of a picture (Noir) */
+  cameras?: boolean
+  /** A bundled picture chosen for this room (Noir) */
+  picture?: string
 }
 
 export class AdRoomCard extends BaseCard<RoomCardConfig> {
@@ -246,8 +251,10 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
     const lit = s.lights.some(l => l.state === 'on')
     const busy = s.lights.some(l => this.waiting(l.entity_id))
     const pictures = this.config!.pictures !== false
-    const picture = pictures ? area.picture : undefined
-    const camera = pictures && !picture ? this.camera() : undefined
+    // A picture chosen for the card wins over the area's own and its cameras
+    const chosen = pictures && isRoomKind(this.config!.picture) ? PICTURES[this.config!.picture] : undefined
+    const picture = pictures ? chosen ?? area.picture : undefined
+    const camera = pictures && !picture && this.config!.cameras !== false ? this.camera() : undefined
     const still = camera?.attributes.entity_picture as string | undefined
     // Last, a bundled picture of the kind of room its name or icon says, or a neutral room
     const stock = pictures && !picture && !still ? defaultRoomPicture(area) : undefined

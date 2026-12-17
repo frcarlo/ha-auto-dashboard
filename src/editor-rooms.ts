@@ -7,6 +7,8 @@ import { t, type Key } from './i18n'
 import { arrangeRoom, areaEntities, groupEntities } from './model'
 import { entityName, shortName } from './presentation'
 import { imagePicker } from './media-picker'
+import { isRoomKind, ROOM_KINDS } from './room-kind'
+import { PICTURES } from './room-pictures'
 import type { CardSlot, GroupKey, HassEntity, HomeAssistant, RoomSettings, StrategyConfig } from './types'
 
 export interface RoomsPatch {
@@ -59,6 +61,29 @@ export class AdRoomSettings extends LitElement {
     .row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
     .row.off .name { opacity: 0.45; text-decoration: line-through; }
     .row + .row { border-top: 1px solid var(--ad-line); }
+    .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 13px; }
+    .switch { all: unset; position: relative; flex: none; width: 36px; height: 20px; border-radius: 10px; background: var(--ad-line); transition: background 0.2s ease; }
+    .switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.2s ease;
+    }
+    .switch[aria-checked="true"] { background: var(--ad-accent); }
+    .switch[aria-checked="true"]::after { transform: translateX(16px); }
+    .switch:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
+    .pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+    .pic {
+      all: unset; position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; cursor: pointer;
+      background: color-mix(in srgb, var(--ad-line) 50%, transparent); box-shadow: inset 0 0 0 1px var(--ad-line);
+    }
+    .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .pic span {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 6px 4px; font-size: 11px; color: #fff;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .pic.auto { display: grid; place-items: center; align-content: center; gap: 2px; color: var(--secondary-text-color, #94a3b8); }
+    .pic.auto span { position: static; background: none; color: inherit; padding: 0; }
+    .pic[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ad-accent); }
+    .pic:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
     .icon-btn {
       all: unset; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; cursor: pointer;
       color: var(--secondary-text-color, #94a3b8);
@@ -195,6 +220,35 @@ export class AdRoomSettings extends LitElement {
       <span class="hint ${this.yamlError ? 'error' : ''}">${this.l(this.yamlError ? 'ed.cards_error' : 'ed.cards_hint')}</span>`
   }
 
+  /** The picture on the room card: automatic, or one of the bundled ones as thumbnails */
+  private renderCardPicture() {
+    const value = isRoomKind(this.room.card_picture) ? this.room.card_picture : undefined
+    return html`
+      <span class="label">${this.l('ed.card_picture')}</span>
+      <div class="pics" role="radiogroup" aria-label=${this.l('ed.card_picture')}>
+        <button class="pic auto" role="radio" aria-checked=${!value} @click=${() => this.setRoom({ card_picture: undefined })}>
+          <ha-icon icon="mdi:auto-fix"></ha-icon><span>${this.l('ed.card_picture_auto')}</span>
+        </button>
+        ${ROOM_KINDS.map(kind => html`<button class="pic" role="radio" aria-checked=${value === kind} title=${this.l(`rk.${kind}` as Key)}
+          @click=${() => this.setRoom({ card_picture: kind })}>
+          <img src=${PICTURES[kind]} alt="" loading="lazy"><span>${this.l(`rk.${kind}` as Key)}</span>
+        </button>`)}
+      </div>
+      <span class="hint">${this.l('ed.card_picture_hint')}</span>
+      ${this.config.room_pictures !== false ? this.renderCardBackground() : nothing}`
+  }
+
+  /** The card's picture behind the room page; set back to unset when it matches the dashboard's room_backgrounds */
+  private renderCardBackground() {
+    const all = !!this.config.room_backgrounds
+    const on = this.room.card_background ?? all
+    const label = this.l('ed.card_background')
+    return html`<label class="toggle" @click=${(e: Event) => { e.preventDefault(); this.setRoom({ card_background: !on === all ? undefined : !on }) }}>
+      <span>${label}</span>
+      <button class="switch" role="switch" aria-checked=${on} aria-label=${label}></button>
+    </label>`
+  }
+
   private renderBackground() {
     const value = this.room.background_image
     const picture = this.hass!.areas[this.area]?.picture
@@ -223,6 +277,7 @@ export class AdRoomSettings extends LitElement {
     return html`
       ${this.renderGroups()}
       ${this.renderCards()}
+      ${this.renderCardPicture()}
       ${this.renderBackground()}
       ${customized ? html`<button class="link" @click=${() => this.resetRoom()}>${this.l('ed.room_reset')}</button>` : nothing}`
   }

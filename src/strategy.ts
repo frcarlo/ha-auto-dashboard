@@ -1,3 +1,5 @@
+import { isRoomKind } from './room-kind'
+import { defaultRoomPicture, PICTURES } from './room-pictures'
 import { accessOf, intersect, ruleFor } from './access'
 import { normalizeConfig } from './config'
 import { currentDashboard, dashboardTitle, faceFor, loadPersonal, personalAllowed, withPersonal } from './personal'
@@ -443,7 +445,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     type: 'custom:ad-school', school, ...(full ? { full: true } : school.area ? { path: areaPath(school.area) } : {}), ...look,
   })
   const roomCard = (area: (typeof areas)[number]): Card =>
-    ({ type: 'custom:ad-room-card', area: area.area_id, path: areaPath(area.area_id), ...(config.room_pictures === false ? { pictures: false } : {}), ...hideOpts, ...look })
+    ({ type: 'custom:ad-room-card', area: area.area_id, path: areaPath(area.area_id), ...(config.room_pictures === false ? { pictures: false } : {}), ...(config.room_cameras === false ? { cameras: false } : {}),
+      ...(isRoomKind(config.rooms?.[area.area_id]?.card_picture) ? { picture: config.rooms![area.area_id]!.card_picture } : {}), ...hideOpts, ...look })
   // On Home the favorites in the user's order: devices as tiles, rooms as room cards
   const homeFavorites = (config.favorites ?? []).flatMap((id): Card[] => {
     if (isRoomFavorite(id)) {
@@ -634,7 +637,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     fullWidth([{
       type: 'custom:ad-settings', dashboard: dashboardPath(), ...look,
       base: {
-        theme: baseConfig.theme ?? 'auto', look: baseConfig.look ?? 'harmony', glass: !!baseConfig.glass, room_pictures: baseConfig.room_pictures !== false, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
+        theme: baseConfig.theme ?? 'auto', look: baseConfig.look ?? 'harmony', glass: !!baseConfig.glass, room_pictures: baseConfig.room_pictures !== false, room_cameras: baseConfig.room_cameras !== false, primary_color: isHexColor(baseConfig.primary_color) ? baseConfig.primary_color : undefined,
         nav_position: baseConfig.nav_position ?? 'bottom', face: faceFor(baseConfig, rule) ?? false, favorites: baseConfig.favorites ?? [],
         floor_tabs: !!baseConfig.floor_tabs, page_floors: baseConfig.page_floors !== false, ...(baseConfig.floor_start ? { floor_start: baseConfig.floor_start } : {}),
       },
@@ -686,7 +689,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   ])
 
   const roomViews: View[] = areas.map(area => {
-    const roomImage = config.rooms?.[area.area_id]?.background_image?.trim()
+    const room = config.rooms?.[area.area_id]
+    // The room card's picture behind the page when asked for: the chosen one, the area's photo or one of its kind
+    const cardImage = (room?.card_background ?? config.room_backgrounds) && config.room_pictures !== false
+      ? (isRoomKind(room?.card_picture) ? PICTURES[room.card_picture] : area.picture || defaultRoomPicture(area)) : undefined
+    const roomImage = room?.background_image?.trim() || cardImage
     return {
       type: 'sections',
       title: area.name,

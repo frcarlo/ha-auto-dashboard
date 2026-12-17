@@ -103,6 +103,8 @@ Several taps on −/+ at a thermostat are collected and sent as one command afte
 
 **Room pictures:** a room whose area has a picture in HA (Settings › Areas › open the area) shows it behind its room card. While the lights are off the picture is dim and nearly grey, after sunset darker still; as soon as a light is on it shows in its own colors with a warm glow from the corner. The circles and readings sit on it as dark glass. `room_pictures: false` turns this off, for everyone or per user.
 
+In the Noir look the picture sits beneath the card's head. A room without a picture of its own shows a camera's still, else a bundled picture of its kind of room (by name, id or icon), else a neutral room. `room_cameras: false` leaves the camera stills out (for everyone or per user), and a picture chosen for the room in the editor ("Room pages" → "Picture on the room card", `rooms: <area>: card_picture: kitchen`) comes before everything. `room_backgrounds: true` puts each room card's picture behind its room page too, or per room with `card_background: true`/`false`; a room's own `background_image` still wins.
+
 Using it: tap a room card to open the room page, double-tap to switch all lights in the room, tap a status circle for the more-info dialog. Tiles: a tap switches lights, switches and scenes, everything else opens more-info. A long press always opens more-info.
 
 **Tiles show the amount they control:** A light tile is a small square with a round lamp icon that glows amber while the light is on; warm light rises from the bottom as high as the lamp is bright. Dragging horizontally across the tile dims it (vertically the page keeps scrolling), and so do the arrow keys. Covers show their slats as far closed as they are. Thermostats have a cold-to-warm strip at the bottom with a dot (measured) and a line (target), percentages like humidity a fill bar. Switches and sensors are rows like a wall switch: the whole row switches, and the pilot light on the right shows the state.
@@ -159,6 +161,8 @@ strategy:
   occupancy: true          # who was where over the last hours, on the security page
   occupancy_hours: 12      # hours on that timeline
   room_pictures: true      # room cards show the area's picture from HA: dimmed while the lights are off, darker at night
+  room_cameras: true       # Noir: a camera's still on the card of a room without a picture
+  room_backgrounds: false  # the room card's picture behind its room page as well
   background_image: /local/garden.jpg   # photo behind the cards, veiled in the page color; replaces the glass light
   primary_color: "#14b8a6" # accent color, everything else is derived from it
   ha_colors: true          # with primary_color, also color HA's header, sidebar and dialogs
@@ -246,6 +250,8 @@ strategy:
         light: []          # at the end of a group
         bottom: []
       background_image: /local/living_room.jpg   # behind this room's page instead of the dashboard's
+      card_picture: living   # Noir: a bundled picture on the room card (living, kitchen, dining, bedroom, kids, guest, bathroom, office, hallway, entrance, laundry, basement, garage, garden, terrace, cinema, attic, gym, room)
+      card_background: true  # its card's picture behind this room's page (overrides room_backgrounds)
   pages:                   # own cards and pictures on Home and the other pages, see below
     music:
       background_image: /local/concert.jpg   # behind this page instead of the dashboard's

@@ -903,6 +903,8 @@ export class AdStrategyEditor extends LitElement {
           ${isHexColor(c.primary_color) ? this.toggle(this.l('ed.ha_colors'), c.ha_colors !== false, ha_colors => this.change({ ha_colors })) : nothing}
           ${this.toggle(this.l('ed.glass'), !!c.glass, glass => this.change({ glass }))}${this.ownNote(['glass'])}
           ${this.toggle(this.l('ed.room_pictures'), c.room_pictures !== false, on => this.change({ room_pictures: on ? undefined : false }))}${this.ownNote(['room_pictures'])}
+          ${c.look === 'noir' && c.room_pictures !== false ? html`${this.toggle(this.l('ed.room_cameras'), c.room_cameras !== false, on => this.change({ room_cameras: on ? undefined : false }))}${this.ownNote(['room_cameras'])}` : nothing}
+          ${c.room_pictures !== false ? this.toggle(this.l('ed.room_backgrounds'), !!c.room_backgrounds, on => this.change({ room_backgrounds: on || undefined })) : nothing}
           ${this.field(this.l('ed.background'), imagePicker(this.hass, c.background_image, background_image => this.change({ background_image })), this.l('ed.background_hint'))}`)}
         ${this.section('mdi:compass-outline', this.l('ed.sec_nav'), html`
           ${this.field(this.l('ed.nav'), this.seg<NavPosition>(

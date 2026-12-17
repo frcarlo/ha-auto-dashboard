@@ -27,6 +27,13 @@ const KINDS: [RoomKind, RegExp, RegExp?][] = [
   ['basement', /keller|basement|cellar|lager|storage|hobby|werkstatt|workshop/, /stairs-down|tools|hammer|warehouse/],
 ]
 
+/** Every kind, in the order a picker lists them; 'room' is the neutral picture */
+export const ROOM_KINDS: (RoomKind | 'room')[] = [
+  'living', 'kitchen', 'dining', 'bedroom', 'kids', 'guest', 'bathroom', 'office', 'hallway', 'entrance', 'laundry',
+  'basement', 'garage', 'garden', 'terrace', 'cinema', 'attic', 'gym', 'room',
+]
+export const isRoomKind = (value: unknown): value is RoomKind | 'room' => ROOM_KINDS.includes(value as RoomKind)
+
 export function roomKind(area: { area_id?: string; name?: string; icon?: string | null }): RoomKind | undefined {
   const words = `${area.name ?? ''} ${(area.area_id ?? '').replace(/_/g, ' ')}`.toLowerCase()
   const icon = (area.icon ?? '').toLowerCase().replace(/^mdi:/, '')

@@ -16,7 +16,7 @@ interface SettingsConfig extends BaseConfig {
   /** The dashboard's url path: settings are kept per dashboard */
   dashboard: string
   /** What the dashboard has set, before the user's own settings */
-  base: Required<Pick<PersonalSettings, 'theme' | 'look' | 'glass' | 'room_pictures' | 'nav_position' | 'favorites'>> & { primary_color?: string; face: FaceConfig | false; floor_tabs?: boolean; floor_start?: string; page_floors?: boolean }
+  base: Required<Pick<PersonalSettings, 'theme' | 'look' | 'glass' | 'room_pictures' | 'room_cameras' | 'nav_position' | 'favorites'>> & { primary_color?: string; face: FaceConfig | false; floor_tabs?: boolean; floor_start?: string; page_floors?: boolean }
   /** The pages of the nav bar the user may switch off */
   pages: { path: string; icon: string; label: string }[]
   /** The admin switched the face off for this user */
@@ -271,6 +271,7 @@ export class AdSettings extends BaseCard<SettingsConfig> {
           @click=${() => this.set({ primary_color: c === SWATCHES[0] ? undefined : c })}></button>`)}</div>`, undefined, ['primary_color'])}
       ${this.switchRow(html`${this.l('ed.glass')}`, !!d.glass, this.l('ed.glass'), glass => this.set({ glass }), ['glass'])}
       ${this.switchRow(html`${this.l('ed.room_pictures')}`, d.room_pictures !== false, this.l('ed.room_pictures'), room_pictures => this.set({ room_pictures }), ['room_pictures'])}
+      ${(d.look ?? 'harmony') === 'noir' && d.room_pictures !== false ? this.switchRow(html`${this.l('ed.room_cameras')}`, d.room_cameras !== false, this.l('ed.room_cameras'), room_cameras => this.set({ room_cameras }), ['room_cameras']) : nothing}
     </section>`
   }
 
