@@ -1,7 +1,8 @@
 // The "paper" look: graphite on white or near black, one signal orange for what is on, flat cards with a
 // hairline edge, and the Archivo typeface. Colors after Grafit Cards (github.com/dnlbbrg/grafit-cards, MIT).
 // Archivo: SIL Open Font License 1.1, see assets/fonts/OFL.txt.
-import { css } from 'lit'
+import { css, unsafeCSS } from 'lit'
+import { accents } from './accents'
 import archivo from '../../assets/fonts/archivo-latin.woff2?inline'
 
 /** Page behind the cards, dark and light */
@@ -29,7 +30,7 @@ export const paper = css`
     --ad-surface: #ffffff;
     --ad-surface-variant: #f2f2f1;
     --ad-on-surface: 20, 20, 20;
-    --ad-primary: 42, 91, 215;
+    --ad-primary: ${unsafeCSS(accents.paper.light)};
     --ad-on-primary: 255, 255, 255;
     --ad-warning: 229, 83, 26;
     --ad-info: 31, 111, 154;
@@ -47,7 +48,7 @@ export const paper = css`
     --ad-surface: #1a1a19;
     --ad-surface-variant: #1e1e1d;
     --ad-on-surface: 232, 229, 224;
-    --ad-primary: 127, 162, 245;
+    --ad-primary: ${unsafeCSS(accents.paper.dark)};
     --ad-on-primary: 18, 18, 17;
     --ad-warning: 240, 112, 58;
     --ad-info: 93, 176, 220;

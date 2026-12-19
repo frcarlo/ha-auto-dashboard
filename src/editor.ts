@@ -1,5 +1,6 @@
 // Config editor HA shows for this strategy in edit mode (pencil → "Edit dashboard").
 // Only admins can edit dashboards, so only admins reach it. Uses HA's theme variables to fit the dialog.
+import { accentPicker } from './cards/look-preview'
 import { cardList } from './card-list'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
@@ -45,9 +46,6 @@ interface Option {
   id: string
   label: string
 }
-
-/** Accent suggestions; the color picker covers everything else. Indigo is the default. */
-const SWATCHES = ['#6366f1', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#f43f5e', '#a855f7', '#64748b']
 
 type Tab = 'look' | 'home' | 'pages' | 'house' | 'rooms' | 'users'
 const TABS: [Tab, Key][] = [['look', 'ed.look'], ['home', 'ed.home'], ['pages', 'ed.pages_tab'], ['house', 'ed.house'], ['rooms', 'ed.room_pages'], ['users', 'ed.users']]
@@ -426,14 +424,13 @@ export class AdStrategyEditor extends LitElement {
       <span class="group">${name}</span>${items.map(chip)}`)}</div>`
   }
 
-  private colorPicker(value: string | undefined) {
-    const current = isHexColor(value) ? value.toLowerCase() : undefined
+  private colorPicker() {
     const set = (primary_color?: string) => this.change({ primary_color })
+    const { buttons, current, fallback } = accentPicker(this.hass!, this.config, set)
     return html`<div class="colors">
-      ${SWATCHES.map(color => html`<button class="swatch" style="background:${color}" aria-label=${color} title=${color}
-        aria-pressed=${(current ?? SWATCHES[0]) === color} @click=${() => set(color === SWATCHES[0] ? undefined : color)}></button>`)}
-      <input type="color" .value=${current ?? SWATCHES[0]!} aria-label=${this.l('ed.primary')}
-        @change=${(e: Event) => set((e.target as HTMLInputElement).value)}>
+      ${buttons}
+      <input type="color" .value=${current ?? fallback} aria-label=${this.l('ed.primary')}
+        @input=${(e: Event) => set((e.target as HTMLInputElement).value)}>
       ${current ? html`<button class="link" @click=${() => set(undefined)}>${this.l('ed.reset')}</button>` : nothing}
     </div>`
   }
@@ -893,19 +890,21 @@ export class AdStrategyEditor extends LitElement {
         ${this.field(this.l('ed.title'), html`<input type="text" .value=${c.title ?? ''} placeholder=${dashboardTitle(this.hass!) ?? this.l('home')}
           @change=${(e: Event) => this.change({ title: (e.target as HTMLInputElement).value.trim() || undefined })}>`)}
         ${this.section('mdi:palette-outline', this.l('ed.sec_colors'), html`
+          <ad-look-preview aria-hidden="true" .hass=${this.hass} .config=${c}></ad-look-preview>
           ${this.field(this.l('ed.theme'), this.seg<ThemeMode>(
             [['auto', 'ed.theme_auto'], ['dark', 'ed.theme_dark'], ['light', 'ed.theme_light']],
             c.theme ?? 'auto', theme => this.change({ theme })))}${this.ownNote(['theme'])}
           ${this.field(this.l('ed.style'), this.seg<LookStyle>(
             [['harmony', 'ed.style_harmony'], ['paper', 'ed.style_paper'], ['noir', 'ed.style_noir']],
             c.look ?? 'harmony', look => this.change({ look })), this.l('ed.style_hint'))}${this.ownNote(['look'])}
-          ${this.field(this.l('ed.primary'), this.colorPicker(c.primary_color), this.l('ed.primary_hint'))}${this.ownNote(['primary_color'])}
+          ${this.field(this.l('ed.primary'), this.colorPicker(), this.l('ed.primary_hint'))}${this.ownNote(['primary_color'])}
           ${isHexColor(c.primary_color) ? this.toggle(this.l('ed.ha_colors'), c.ha_colors !== false, ha_colors => this.change({ ha_colors })) : nothing}
           ${this.toggle(this.l('ed.glass'), !!c.glass, glass => this.change({ glass }))}${this.ownNote(['glass'])}
           ${this.toggle(this.l('ed.room_pictures'), c.room_pictures !== false, on => this.change({ room_pictures: on ? undefined : false }))}${this.ownNote(['room_pictures'])}
           ${c.look === 'noir' && c.room_pictures !== false ? html`${this.toggle(this.l('ed.room_cameras'), c.room_cameras !== false, on => this.change({ room_cameras: on ? undefined : false }))}${this.ownNote(['room_cameras'])}` : nothing}
           ${c.room_pictures !== false ? this.toggle(this.l('ed.room_backgrounds'), !!c.room_backgrounds, on => this.change({ room_backgrounds: on || undefined })) : nothing}
           ${!c.background_image?.trim() ? this.toggle(this.l('ed.home_background'), !!c.home_background, on => this.change({ home_background: on || undefined })) : nothing}
+          ${!c.background_image?.trim() ? this.toggle(this.l('ed.stock_page_backgrounds'), !!c.page_backgrounds, on => this.change({ page_backgrounds: on || undefined })) : nothing}
           ${this.field(this.l('ed.background'), imagePicker(this.hass, c.background_image, background_image => this.change({ background_image })), this.l('ed.background_hint'))}`)}
         ${this.section('mdi:compass-outline', this.l('ed.sec_nav'), html`
           ${this.field(this.l('ed.nav'), this.seg<NavPosition>(

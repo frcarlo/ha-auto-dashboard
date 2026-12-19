@@ -17,10 +17,10 @@ export class AdPopPlayer extends BaseCard<PopPlayerConfig> {
 
   setConfig(config: PopPlayerConfig) {
     super.setConfig(config)
-    const { players, solo, theme, primary_color, access } = config
+    const { players, solo, theme, look, primary_color, access } = config
     this.player ??= document.createElement('ad-music') as Player
     // No glass: nothing shines through a window of its own
-    this.player.setConfig?.({ type: 'custom:ad-music', players, solo, theme, primary_color, access })
+    this.player.setConfig?.({ type: 'custom:ad-music', players, solo, theme, look, primary_color, access })
   }
 
   protected shouldUpdate(changed: Map<string | number | symbol, unknown>) {

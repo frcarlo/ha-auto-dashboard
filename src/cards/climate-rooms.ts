@@ -151,7 +151,7 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
     const c = this.config!
     const config = {
       type: 'custom:ad-climate-room', ...entry, variant,
-      ...(c.theme ? { theme: c.theme } : {}), ...(c.glass ? { glass: true } : {}),
+      look: c.look, ...(c.theme ? { theme: c.theme } : {}), ...(c.glass ? { glass: true } : {}),
       ...(c.primary_color ? { primary_color: c.primary_color } : {}), ...(c.access ? { access: c.access } : {}),
     }
     return html`<ad-climate-room .hass=${this.hass} .config=${config}></ad-climate-room>`
@@ -238,7 +238,7 @@ export class AdClimateRooms extends BaseCard<ClimateRoomsConfig> {
     if (rooms.length < 2) return nothing
     const config = {
       type: 'custom:ad-climate-trend', rooms, comfort: o.comfort, unit: o.unit, focus: o.coldest.area,
-      ...(c.theme ? { theme: c.theme } : {}), ...(c.glass ? { glass: true } : {}), ...(c.primary_color ? { primary_color: c.primary_color } : {}),
+      look: c.look, ...(c.theme ? { theme: c.theme } : {}), ...(c.glass ? { glass: true } : {}), ...(c.primary_color ? { primary_color: c.primary_color } : {}),
     }
     return html`<ad-climate-trend class="trend" .hass=${this.hass} .config=${config}></ad-climate-trend>`
   }

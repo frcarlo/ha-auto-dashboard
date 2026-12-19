@@ -1,5 +1,6 @@
 // The user's own settings page: look, nav bar, face, pages and favorites, for this user only.
 // What the dashboard sets is the starting point; only what the user changes is stored (see personal.ts).
+import { accentPicker } from './look-preview'
 import { cardList } from '../card-list'
 import { css, html, nothing, type TemplateResult } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
@@ -31,7 +32,6 @@ interface SettingsConfig extends BaseConfig {
   hide_entities?: string[]
 }
 
-const SWATCHES = ['#6366f1', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#f43f5e', '#a855f7', '#64748b']
 const WAITS = [0, 30, 60, 120, 300, 600]
 /** Minutes into the face until the screen goes dark, offered inside the Kiosk Satellite app only; 0 never */
 const SCREEN_OFF = [0, 5, 10, 15, 30, 60]
@@ -95,7 +95,7 @@ export class AdSettings extends BaseCard<SettingsConfig> {
 
     .seg { display: inline-flex; flex-wrap: wrap; align-self: flex-start; padding: 3px; gap: 2px; border-radius: 12px; background: rgba(var(--ad-on-surface), 0.07); }
     .seg button { padding: 7px 14px; border-radius: 9px; font-size: var(--ad-fs-s); }
-    .seg button[aria-pressed=true] { background: rgb(var(--ad-primary)); color: #fff; font-weight: 600; }
+    .seg button[aria-pressed=true] { background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); font-weight: 600; }
 
     .colors { display: flex; flex-wrap: wrap; gap: 10px; }
     .swatch { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
@@ -107,7 +107,7 @@ export class AdSettings extends BaseCard<SettingsConfig> {
     .switch { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; background: rgba(var(--ad-on-surface), 0.18); transition: background 0.2s ease; }
     .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.2s ease; }
     .switch[aria-checked=true] { background: rgb(var(--ad-primary)); }
-    .switch[aria-checked=true]::after { transform: translateX(18px); }
+    .switch[aria-checked=true]::after { transform: translateX(18px); background: rgb(var(--ad-on-primary)); }
     /* Pages of the bar as chips: on in the accent, off only outlined, so the bar's content reads at a glance */
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip {
@@ -155,7 +155,7 @@ export class AdSettings extends BaseCard<SettingsConfig> {
     .actions .intro { margin: 0 auto 0 0; }
     .actions .state { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
     .actions .error { flex-basis: 100%; font-size: var(--ad-fs-s); color: rgb(var(--ad-error)); }
-    .primary { padding: 10px 20px; border-radius: 12px; background: rgb(var(--ad-primary)); color: #fff; font-weight: 600; font-size: var(--ad-fs-m); }
+    .primary { padding: 10px 20px; border-radius: 12px; background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); font-weight: 600; font-size: var(--ad-fs-m); }
     .primary[disabled] { opacity: 0.4; pointer-events: none; }
     .link { padding: 10px 12px; border-radius: 12px; font-size: var(--ad-fs-m); color: rgb(var(--ad-primary)); }
     .link:hover { background: rgba(var(--ad-primary), 0.1); }
@@ -257,18 +257,17 @@ export class AdSettings extends BaseCard<SettingsConfig> {
   }
 
   private renderLook(d: PersonalSettings) {
-    const color = d.primary_color ?? SWATCHES[0]
+    const { buttons } = accentPicker(this.hass!, d, primary_color => this.set({ primary_color }))
     return html`<section class="card panel" style="order: 1">
       ${this.head('mdi:palette-outline', this.l('set.look'))}
+      <ad-look-preview aria-hidden="true" .hass=${this.hass} .config=${d}></ad-look-preview>
       ${this.field(this.l('ed.theme'), this.seg<ThemeMode>(
         [['auto', this.l('ed.theme_auto')], ['dark', this.l('ed.theme_dark')], ['light', this.l('ed.theme_light')]],
         d.theme ?? 'auto', theme => this.set({ theme })), undefined, ['theme'])}
       ${this.field(this.l('ed.style'), this.seg<LookStyle>(
         [['harmony', this.l('ed.style_harmony')], ['paper', this.l('ed.style_paper')], ['noir', this.l('ed.style_noir')]],
         d.look ?? 'harmony', look => this.set({ look })), undefined, ['look'])}
-      ${this.field(this.l('ed.primary'), html`<div class="colors">${SWATCHES.map(c => html`
-        <button class="swatch" style="background:${c}" aria-label=${c} aria-pressed=${color === c}
-          @click=${() => this.set({ primary_color: c === SWATCHES[0] ? undefined : c })}></button>`)}</div>`, undefined, ['primary_color'])}
+      ${this.field(this.l('ed.primary'), html`<div class="colors">${buttons}</div>`, this.l('ed.primary_hint'), ['primary_color'])}
       ${this.switchRow(html`${this.l('ed.glass')}`, !!d.glass, this.l('ed.glass'), glass => this.set({ glass }), ['glass'])}
       ${this.switchRow(html`${this.l('ed.room_pictures')}`, d.room_pictures !== false, this.l('ed.room_pictures'), room_pictures => this.set({ room_pictures }), ['room_pictures'])}
       ${(d.look ?? 'harmony') === 'noir' && d.room_pictures !== false ? this.switchRow(html`${this.l('ed.room_cameras')}`, d.room_cameras !== false, this.l('ed.room_cameras'), room_cameras => this.set({ room_cameras }), ['room_cameras']) : nothing}

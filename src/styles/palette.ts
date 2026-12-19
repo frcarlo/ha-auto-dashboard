@@ -1,6 +1,8 @@
 // One primary color in, the whole palette out: background, surfaces and text take its hue (slightly tinted,
 // like the slate default next to indigo), the accent is tuned for dark and light, info sits next to it.
 // Warning, error and success keep their hues: amber means light on, red means alarm, whatever the accent.
+import type { Look, LookStyle } from '../types'
+import { styleAccent } from './accents'
 import { PAPER_BG } from './paper'
 import { NOIR_BG } from './noir'
 
@@ -93,6 +95,14 @@ export function paletteVars(hex: string, dark: boolean): Record<(typeof PALETTE_
   }
 }
 
+export function cardPalette(hex: string, dark: boolean, look: LookStyle = 'harmony') {
+  if (look === 'harmony') return paletteVars(hex, dark)
+  const primary = parseHex(hex)?.join(', ')
+  if (!primary) return undefined
+  // Pick the higher WCAG contrast ratio between white and black.
+  return { '--ad-primary': primary, '--ad-on-primary': luminance(primary) > 0.179 ? '0, 0, 0' : '255, 255, 255' }
+}
+
 /** The tokens' own page background, used when there is no accent to derive one from. */
 const DEFAULT_BG = { dark: '#0f172a', light: '#f8fafc' }
 
@@ -103,11 +113,11 @@ const byTheme = (theme: 'auto' | 'dark' | 'light', dark: string, light: string) 
  * Backdrop for frosted glass. Glass only shows what lies behind it, and on a plain page there is nothing to see,
  * so the page gets one soft light from the upper left in a muted accent, like a lamp behind a frosted door.
  */
-export function glassBackground(hex: string | undefined, theme: 'auto' | 'dark' | 'light' = 'auto') {
+export function glassBackground(hex: string | undefined, theme: 'auto' | 'dark' | 'light' = 'auto', background?: string) {
   const [h, s] = toHsl(parseHex(hex ?? '') ?? [99, 102, 241])
   const sat = Math.min(s, 35)
   const light = byTheme(theme, `rgba(${triplet([h, sat, 52])}, 0.22)`, `rgba(${triplet([h, sat, 72])}, 0.3)`)
-  const base = (hex && pageBackground(hex, theme)) || byTheme(theme, DEFAULT_BG.dark, DEFAULT_BG.light)
+  const base = background ?? ((hex && pageBackground(hex, theme)) || byTheme(theme, DEFAULT_BG.dark, DEFAULT_BG.light))
   return `radial-gradient(90% 70% at 10% 0%, ${light}, transparent 70%), ${base}`
 }
 
@@ -149,10 +159,18 @@ export function noirBackground(theme: 'auto' | 'dark' | 'light' = 'auto') {
     + `radial-gradient(ellipse 60% 50% at 100% 100%, ${pick('cool')}, transparent 70%), ${pick('base')}`
 }
 
+// Glass adds light over the look's own page. Only HArmony tints the page with a custom accent.
+export function lookBackground({ look, theme, glass, primary_color }: Look) {
+  const base = look === 'paper' ? paperBackground(theme) : look === 'noir' ? noirBackground(theme) : undefined
+  if (base) return glass ? glassBackground(styleAccent(look, true), theme, base) : base
+  if (glass) return glassBackground(primary_color, theme)
+  return primary_color ? pageBackground(primary_color, theme) : undefined
+}
+
 /** Set the palette on an element, or clear it when there is none. */
 export function applyPalette(el: HTMLElement, vars: Record<string, string> | undefined) {
   for (const name of PALETTE_VARS) {
-    if (vars) el.style.setProperty(name, vars[name]!)
+    if (vars?.[name]) el.style.setProperty(name, vars[name])
     else el.style.removeProperty(name)
   }
 }
@@ -161,7 +179,16 @@ export function applyPalette(el: HTMLElement, vars: Record<string, string> | und
  * HA's own theme variables from the same palette, so the header, sidebar and HA's dialogs
  * (more-info, editors) match the cards. Same names as themes/harmony.yaml.
  */
-export function haThemeVars(hex: string, dark: boolean): Record<string, string> | undefined {
+export function haThemeVars(hex: string, dark: boolean, look: LookStyle = 'harmony'): Record<string, string> | undefined {
+  if (look !== 'harmony') {
+    const accent = cardPalette(hex, dark, look)?.['--ad-primary']
+    if (!accent) return undefined
+    const primary = `rgb(${accent})`
+    return {
+      '--primary-color': primary, '--accent-color': primary, '--mdc-theme-primary': primary,
+      '--sidebar-selected-text-color': primary, '--sidebar-selected-icon-color': primary, '--state-icon-active-color': primary,
+    }
+  }
   const p = paletteVars(hex, dark)
   if (!p) return undefined
   const text = p['--ad-on-surface']
@@ -193,8 +220,9 @@ export function haThemeVars(hex: string, dark: boolean): Record<string, string> 
  * HA's own cards on the dashboard (history graph, todo list, camera) as frosted glass like ours.
  * ha-card reads its background, blur, edge and corners from these variables.
  */
-export function haGlassVars(hex: string | undefined, dark: boolean): Record<string, string> {
-  const own = hex ? paletteVars(hex, dark)?.['--ad-glass-bg'] : undefined
+export function haGlassVars(hex: string | undefined, dark: boolean, look: LookStyle = 'harmony'): Record<string, string> {
+  const own = look === 'noir' ? (dark ? 'rgba(18, 20, 20, 0.55)' : 'rgba(248, 247, 245, 0.6)')
+    : look === 'harmony' && hex ? paletteVars(hex, dark)?.['--ad-glass-bg'] : undefined
   return {
     '--ha-card-background': own ?? (dark ? 'rgba(30, 41, 59, 0.46)' : 'rgba(255, 255, 255, 0.56)'),
     '--ha-card-backdrop-filter': 'blur(30px) saturate(140%)',

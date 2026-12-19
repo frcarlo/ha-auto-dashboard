@@ -417,9 +417,9 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
     bar.setAttribute('pos', this.config.position ?? 'bottom')
     const dark = this.hasAttribute('dark')
     const color = this.config.ha_colors === false ? undefined : this.config.primary_color
-    const tint = color ? haThemeVars(color, dark) : undefined
+    const tint = color ? haThemeVars(color, dark, this.config.look) : undefined
     // HA's own cards between ours turn to glass as well, whether or not HA's colors follow the accent
-    const glass = this.config.glass ? haGlassVars(this.config.primary_color, dark) : undefined
+    const glass = this.config.glass ? haGlassVars(this.config.primary_color, dark, this.config.look) : undefined
     tintHa(tint || glass ? { ...tint, ...glass } : undefined)
     bar.style.setProperty('--ad-offset', `${sidebarRight()}px`)
     this.padView()

@@ -9,6 +9,7 @@ import { AdPresetSchedule } from './cards/preset-schedule'
 import { AdFloorTabs } from './cards/floor-tabs'
 import { AdStatusBar } from './cards/status-bar'
 import { AdActivity } from './cards/activity'
+import { AdLookPreview } from './cards/look-preview'
 import { AdSettings } from './cards/settings'
 import { AdHeader } from './cards/header'
 import { AdNavBar } from './cards/nav-bar'
@@ -147,6 +148,7 @@ define('ad-calendar', AdCalendar)
 define('ad-lists', AdLists)
 define('ad-cameras', AdCameras)
 define('ad-activity', AdActivity)
+define('ad-look-preview', AdLookPreview)
 define('ad-settings', AdSettings)
 define('ad-music', AdMusic)
 define('ad-pop-player', AdPopPlayer)

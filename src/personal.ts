@@ -66,7 +66,8 @@ export function withPersonal(config: StrategyConfig, personal?: PersonalSettings
   const pick = <K extends keyof PersonalSettings>(key: K) => (personal[key] !== undefined ? { [key]: personal[key] } : {})
   return {
     ...config,
-    ...pick('theme'), ...pick('look'), ...pick('glass'), ...pick('room_pictures'), ...pick('room_cameras'), ...pick('primary_color'), ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
+    ...pick('theme'), ...pick('look'), ...pick('glass'), ...pick('room_pictures'), ...pick('room_cameras'), ...(personal.primary_color === '' ? { primary_color: undefined } : pick('primary_color')),
+    ...pick('nav_position'), ...pick('floor_tabs'), ...pick('floor_start'), ...pick('page_floors'), ...pick('favorites'),
     ...(personal.pages ? { pages: mergePages(config.pages, personal.pages) } : {}),
     ...(personal.room_order ? { rooms: withRoomOrder(config.rooms, personal.room_order) } : {}),
   }
@@ -110,7 +111,9 @@ export function personalDiff(draft: PersonalSettings, base: PersonalSettings): P
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(draft)) {
-    if (key === 'hide_pages') {
+    // JSON drops undefined. An empty color explicitly opts out of a dashboard accent.
+    if (key === 'primary_color' && !value && base.primary_color) out[key] = ''
+    else if (key === 'hide_pages') {
       if ((value as string[] | undefined)?.length) out[key] = value
     } else if (key === 'pages') {
       const pages = cleanPages(value as PersonalSettings['pages'])

@@ -1,7 +1,8 @@
 // The "noir" look: near black with a warm glow like a lamp in a dark room, one mint accent for what is switched,
 // amber for light, large soft corners and the Outfit typeface. After Nixtio's "Smart House" shot on Dribbble.
 // Outfit: SIL Open Font License 1.1, see assets/fonts/OFL-Outfit.txt.
-import { css } from 'lit'
+import { css, unsafeCSS } from 'lit'
+import { accents } from './accents'
 import outfit from '../../assets/fonts/outfit-latin.woff2?inline'
 
 /** Colors of the page behind the cards, dark and light: the warm glow sits top left like in the cards */
@@ -33,7 +34,7 @@ export const noir = css`
     --ad-surface: #f8f7f5;
     --ad-surface-variant: #e4e1dc;
     --ad-on-surface: 4, 6, 6;
-    --ad-primary: 5, 101, 76;
+    --ad-primary: ${unsafeCSS(accents.noir.light)};
     --ad-on-primary: 255, 255, 255;
     --ad-warning: 196, 84, 30;
     --ad-info: 40, 136, 154;
@@ -56,7 +57,7 @@ export const noir = css`
     --ad-surface: #121414;
     --ad-surface-variant: #1d2020;
     --ad-on-surface: 238, 236, 233;
-    --ad-primary: 52, 232, 200;
+    --ad-primary: ${unsafeCSS(accents.noir.dark)};
     --ad-on-primary: 4, 6, 6;
     --ad-warning: 255, 148, 38;
     --ad-info: 64, 178, 200;

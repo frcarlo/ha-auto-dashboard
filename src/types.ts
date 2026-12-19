@@ -136,7 +136,7 @@ export interface Look {
   theme?: ThemeMode
   look?: LookStyle
   glass?: boolean
-  /** Accent as hex (#0ea5e9); background, surfaces and text are derived from it */
+  /** Accent as hex (#0ea5e9); HArmony also derives background, surfaces and text from it */
   primary_color?: string
 }
 
@@ -246,6 +246,8 @@ export interface StrategyConfig extends Look {
   room_backgrounds?: boolean
   /** Home shows a bundled picture of the house behind its cards when no background_image is set (default false) */
   home_background?: boolean
+  /** The pages (lights, climate, energy…) show a bundled picture of their theme behind their cards when no background_image is set (default false) */
+  page_backgrounds?: boolean
   /** Devices with many settings (coffee machine, robot vacuum) as one card on their room page (default true) */
   device_cards?: boolean
   /** The house above the climate page's rooms: average, coldest and warmest room, rooms below target (default true) */

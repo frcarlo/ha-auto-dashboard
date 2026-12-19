@@ -4,7 +4,7 @@
 
 A Lovelace dashboard strategy that builds the whole dashboard from your areas, floors, devices and entities. The idea is the same as Dwains Dashboard, without blueprints and add-on cards. The look comes from HArmony: a slate palette, an indigo accent, an amber glow for lights and round status buttons. Paper (graphite and one orange, flat) and Noir (near black with a warm glow, see below) are the other two.
 
-One ES module (about 1.95 MB, 1.0 MB gzipped, most of it the bundled room pictures); its only dependency is Lit. No other custom cards are needed.
+One ES module (about 2.5 MB, 1.4 MB gzipped, most of it the bundled room and page pictures); its only dependency is Lit. No other custom cards are needed.
 
 The dashboard speaks German and English and follows the language set in Home Assistant.
 
@@ -118,7 +118,7 @@ Several taps on −/+ at a thermostat are collected and sent as one command afte
 
 **Room pictures:** a room whose area has a picture in HA (Settings › Areas › open the area) shows it behind its room card. While the lights are off the picture is dim and nearly grey, after sunset darker still; as soon as a light is on it shows in its own colors with a warm glow from the corner. The circles and readings sit on it as dark glass. `room_pictures: false` turns this off, for everyone or per user.
 
-In the Noir look the picture sits beneath the card's head. A room without a picture of its own shows a camera's still, else a bundled picture of its kind of room (by name, id or icon), else a neutral room. `room_cameras: false` leaves the camera stills out (for everyone or per user), and a picture chosen for the room in the editor ("Room pages" → "Picture on the room card", `rooms: <area>: card_picture: kitchen`) comes before everything. `room_backgrounds: true` puts each room card's picture behind its room page too, or per room with `card_background: true`/`false`; a room's own `background_image` still wins. `home_background: true` puts a bundled picture of a house at blue hour behind Home, in any look, as long as no `background_image` of your own is set.
+In the Noir look the picture sits beneath the card's head. A room without a picture of its own shows a camera's still, else a bundled picture of its kind of room (by name, id or icon), else a neutral room. `room_cameras: false` leaves the camera stills out (for everyone or per user), and a picture chosen for the room in the editor ("Room pages" → "Picture on the room card", `rooms: <area>: card_picture: kitchen`) comes before everything. `room_backgrounds: true` puts each room card's picture behind its room page too, or per room with `card_background: true`/`false`; a room's own `background_image` still wins. `home_background: true` puts a bundled picture of a house at blue hour behind Home, in any look, as long as no `background_image` of your own is set; `page_backgrounds: true` does the same for the pages (lights, climate, covers, security, cameras, music, calendar, lists, energy, maintenance), each with a picture of its theme.
 
 Using it: tap a room card to open the room page, double-tap to switch all lights in the room, tap a status circle for the more-info dialog. Tiles: a tap switches lights, switches and scenes, everything else opens more-info. A long press always opens more-info.
 
@@ -179,8 +179,9 @@ strategy:
   room_cameras: true       # Noir: a camera's still on the card of a room without a picture
   room_backgrounds: false  # the room card's picture behind its room page as well
   home_background: false   # a bundled picture of a house behind Home (no own background_image)
+  page_backgrounds: false  # bundled pictures of their theme behind the pages (no own background_image)
   background_image: /local/garden.jpg   # photo behind the cards, veiled in the page color; replaces the glass light
-  primary_color: "#14b8a6" # accent color, everything else is derived from it
+  primary_color: "#14b8a6" # accent color, also tints surfaces in HArmony
   ha_colors: true          # with primary_color, also color HA's header, sidebar and dialogs
   nav_position: bottom     # bottom | top | left | right
   search: true             # false: no quick search in the nav bar
@@ -289,7 +290,7 @@ Wherever a list is expected, a single value also works, e.g. `hide_areas: baseme
 
 **Scenes and scripts:** Without `scenes`, Home shows all visible scenes, alphabetically; in the editor they are picked under Home → Content → "Scenes & scripts". Scripts only appear when listed in `scenes`. `hide_domains: [scene]` removes the row. Each room page opens with the room's scenes as the same row of buttons. A scene without a room of its own goes to the room of the devices it sets, when they all stand in one; a scene across rooms stays on Home.
 
-**Accent color:** `primary_color` takes a hex color. From it come, for light and dark, the page background, the card surfaces, the text, the accent (active navigation, play button, status dots) and the info blue. The surfaces get a slight tint of the hue, like the slate grey with the default indigo; a grey accent gives neutral greys. With light accents the text on them turns dark. Amber for lights and heating, red for alarms and green for "all good" stay the same, so you recognize them at a glance. While the dashboard is open, HA's header, sidebar and dialogs (e.g. the more-info dialog) take on the colors too; when you leave, the HA theme comes back. With `ha_colors: false` HA stays as it is. Without the option the HArmony palette stays and the page background comes from the HA theme. The editor offers color suggestions and a color picker.
+**Accent color:** `primary_color` takes a hex color. Paper and Noir use it only for accents such as switches and active navigation. Their backgrounds, surfaces and text keep the style’s colors. In HArmony it sets, for light and dark, the page background, the card surfaces, the text, the accent (active navigation, play button, status dots) and the info blue. The surfaces get a slight tint of the hue, like the slate grey with the default indigo; a grey accent gives neutral greys. With light accents the text on them turns dark. Amber for lights and heating, red for alarms and green for "all good" stay the same, so you recognize them at a glance. While the dashboard is open, HA's header, sidebar and dialogs (e.g. the more-info dialog) take on the colors too; when you leave, the HA theme comes back. With `ha_colors: false` HA stays as it is. Choose “Like the style” to restore the default accent. In HArmony the page then uses the HA theme background unless glass is enabled. The editor offers color suggestions and a color picker.
 
 **Nav bar:** `left` and `right` are a vertical bar at the edge, from 1024 px wide. The content moves over to make room. On narrower screens the bar sits at the bottom. `top` puts it below HA's header.
 
@@ -398,7 +399,7 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 | `src/styles/tokens.ts` | colors, card shape, glass |
 | `src/styles/paper.ts` | the Paper look and its typeface |
 | `src/styles/noir.ts` | the Noir look and its typeface |
-| `src/room-kind.ts`, `src/room-pictures.ts`, `assets/rooms/` | the kind of room an area is by its name or icon, and the bundled AI-generated pictures for Noir room cards and behind Home |
+| `src/room-kind.ts`, `src/room-pictures.ts`, `src/page-pictures.ts`, `assets/rooms/`, `assets/pages/` | the kind of room an area is by its name or icon, and the bundled AI-generated pictures for Noir room cards and behind Home |
 | `src/cards/light-detail.ts` | the dial a light opens in the window |
 | `src/cards/climate-detail.ts` | the dial a thermostat opens in the window |
 | `src/cards/lock-detail.ts`, `vacuum-detail.ts`, `sensor-detail.ts`, `camera-detail.ts` | the windows of a lock, a robot vacuum, an on/off sensor and a camera; `detail-base.ts`, `src/detail.ts` and `src/styles/detail.ts` hold what they share |
@@ -412,4 +413,4 @@ Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the 
 
 The colors of the Paper look follow [Grafit Cards](https://github.com/dnlbbrg/grafit-cards) (MIT). The Archivo typeface it uses is by the Archivo Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
 
-The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The detail windows follow Phenomenon Studio's "Sentry" shot, the Noir controls Purrweb's smart home shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`). The default room pictures in `assets/rooms/` are AI-generated; their prompts are in `assets/rooms/README.md`.
+The Noir look is inspired by Nixtio's "Smart House" dashboard shot on Dribbble. The detail windows follow Phenomenon Studio's "Sentry" shot, the Noir controls Purrweb's smart home shot. The Outfit typeface of the Noir look is by the Outfit Project Authors under the SIL Open Font License 1.1 (`assets/fonts/OFL-Outfit.txt`). The default room and page pictures in `assets/rooms/` and `assets/pages/` are AI-generated; their prompts are in the README in each folder.

@@ -2,7 +2,8 @@ import { LitElement, type PropertyValues } from 'lit'
 import type { CardLook, HassEntity, HomeAssistant } from '../types'
 import { domainOf } from '../presentation'
 import { canControl, canOpen } from '../access'
-import { applyPalette, paletteVars } from '../styles/palette'
+import { isDark } from '../styles/accents'
+import { applyPalette, cardPalette } from '../styles/palette'
 import { usePaperFont } from '../styles/paper'
 import { useNoirFont } from '../styles/noir'
 import { hasFailed, isWaiting, settle, subscribe, track } from '../pending'
@@ -67,7 +68,7 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
 
   protected willUpdate() {
     const theme = this.config?.theme ?? 'auto'
-    const dark = theme === 'dark' || (theme === 'auto' && !!this.hass?.themes?.darkMode)
+    const dark = isDark(theme, this.hass?.themes?.darkMode)
     this.toggleAttribute('dark', dark)
     this.toggleAttribute('glass', !!this.config?.glass)
     const paper = this.config?.look === 'paper'
@@ -78,10 +79,10 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
     if (noir) useNoirFont()
     // Inline variables beat the :host defaults in the shadow styles
     const color = this.config?.primary_color
-    const key = color ? `${color}|${dark}` : ''
+    const key = color ? `${color}|${dark}|${this.config?.look}` : ''
     if (key !== (this.paletteKey ?? '')) {
       this.paletteKey = key
-      applyPalette(this, color ? paletteVars(color, dark) : undefined)
+      applyPalette(this, color ? cardPalette(color, dark, this.config?.look) : undefined)
     }
   }
 

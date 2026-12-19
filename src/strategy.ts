@@ -1,5 +1,6 @@
 import { isRoomKind } from './room-kind'
 import { defaultRoomPicture, PICTURES, HOME_PICTURE } from './room-pictures'
+import { PAGE_PICTURES } from './page-pictures'
 import { accessOf, intersect, ruleFor } from './access'
 import { normalizeConfig } from './config'
 import { currentDashboard, dashboardTitle, faceFor, loadPersonal, personalAllowed, withPersonal } from './personal'
@@ -21,7 +22,7 @@ import type { MoreInfoSettings } from './more-info'
 import { meterSources } from './meters'
 import { findMusicPlayers, findSpotifyBrowsers } from './music'
 import { tvApps } from './tv-apps'
-import { glassBackground, imageBackground, isHexColor, noirBackground, pageBackground, paperBackground } from './styles/palette'
+import { imageBackground, isHexColor, lookBackground } from './styles/palette'
 import { printers } from './printers'
 import type { NavItem } from './cards/nav-bar'
 import type { SearchSettings } from './search'
@@ -812,19 +813,19 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     }
   })
 
-  // With an own accent the page behind the cards follows it too; without, HA's theme stays in charge.
-  // Glass needs something to blur, so it brings its own lit backdrop.
   const background = config.background_image?.trim() ? imageBackground(config.background_image, config.theme)
-    : look.glass ? glassBackground(look.primary_color, config.theme)
-    : look.primary_color ? pageBackground(look.primary_color, config.theme)
-    : look.look === 'paper' ? paperBackground(config.theme)
-    : look.look === 'noir' ? noirBackground(config.theme) : undefined
+    : lookBackground(look)
   // Own cards (pages: <page>: cards: top/bottom) go below the page's header and at its end, like a room's
   const withOwnCards = (view: View): View => {
     const page = config.pages?.[String(view.path) as OwnCardsPage]
     // A page's own picture (pages: music: background_image) replaces the dashboard's, like a room's
     // home_background: the bundled house behind Home, unless a picture of the user's own is set
-    const stock = view.path === 'home' && config.home_background && !config.background_image?.trim() ? HOME_PICTURE : undefined
+    // page_backgrounds: each page's bundled picture behind it, on the same terms
+    const hasImage = !!config.background_image?.trim()
+    const path = String(view.path)
+    const stock = hasImage ? undefined
+      : path === 'home' ? (config.home_background ? HOME_PICTURE : undefined)
+      : config.page_backgrounds && path in PAGE_PICTURES ? PAGE_PICTURES[path as PagePath] : undefined
     const image = page?.background_image?.trim() || stock
     if (image) view = { ...view, background: imageBackground(image, config.theme) }
     const cards = page?.cards

@@ -1,5 +1,6 @@
 // HArmony palette (nuxt/plugins/vuetify.ts) and card surface (assets/css/main.css).
-import { css } from 'lit'
+import { css, unsafeCSS } from 'lit'
+import { accents } from './accents'
 import { paper } from './paper'
 import { noir } from './noir'
 
@@ -9,7 +10,7 @@ export const tokens = css`
     --ad-surface: #ffffff;
     --ad-surface-variant: #f1f5f9;
     --ad-on-surface: 15, 23, 42;
-    --ad-primary: 79, 70, 229;
+    --ad-primary: ${unsafeCSS(accents.harmony.light)};
     --ad-on-primary: 255, 255, 255;
     --ad-warning: 217, 119, 6;
     --ad-info: 37, 99, 235;
@@ -43,7 +44,7 @@ export const tokens = css`
     --ad-surface: #1e293b;
     --ad-surface-variant: #334155;
     --ad-on-surface: 241, 245, 249;
-    --ad-primary: 99, 102, 241;
+    --ad-primary: ${unsafeCSS(accents.harmony.dark)};
     --ad-warning: 245, 158, 11;
     --ad-info: 59, 130, 246;
     --ad-success: 34, 197, 94;

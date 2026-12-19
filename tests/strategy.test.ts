@@ -89,6 +89,21 @@ describe('generateDashboard', () => {
     expect(homeImage(await generate({ home_background: true, pages: { home: { background_image: '/local/b.jpg' } } }))).toBe('/local/b.jpg')
   })
 
+  it('with page_backgrounds puts a picture of its own behind each page, not Home, unless a picture of the own is set', async () => {
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const image = (d: { views: { path?: unknown; background?: unknown }[] }, path: string) =>
+      (d.views.find(v => v.path === path)?.background as { image?: string } | undefined)?.image
+    const on = await generate({ page_backgrounds: true })
+    expect(image(on, 'lights')).toMatch(/^data:image\/webp/)
+    expect(image(on, 'climate')).toMatch(/^data:image\/webp/)
+    expect(image(on, 'climate')).not.toBe(image(on, 'lights'))
+    expect(image(on, 'home')).toBeUndefined()
+    expect(image(on, 'area-kuche')).toBeUndefined()
+    expect(image(await generate({}), 'lights')).toBeUndefined()
+    expect(image(await generate({ page_backgrounds: true, background_image: '/local/a.jpg' }), 'lights')).toBe('/local/a.jpg')
+    expect(image(await generate({ page_backgrounds: true, pages: { lights: { background_image: '/local/b.jpg' } } }), 'lights')).toBe('/local/b.jpg')
+  })
+
   it('with floor_tabs puts the floors as tabs into one card across the page instead', async () => {
     const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true }, createHass(true))
     const sections = views[0]!.sections as { column_span?: number; cards: Record<string, any>[] }[]
