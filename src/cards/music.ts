@@ -1063,18 +1063,27 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     this.menu = undefined
     if (!id) return this.say(t(this.hass, 'mu.not_ma'))
     if (!this.canControl(id)) return
+    // One start at a time: a second click while Music Assistant still fetches would only make it fetch everything again
+    if (this.busy) return
     this.busy = (options.start ?? item).uri
     const data = (media: MediaItem) => ({ media_id: playableUri(media), media_type: media.media_type, enqueue, ...(options.radio ? { radio_mode: true } : {}) })
     try {
       if (isSpotifyItem(item) && ['playlist', 'album', 'folder'].includes(item.media_type) && !options.radio) {
-        // A Spotify list plays as its tracks: Music Assistant's own Spotify login may not see another account's
-        // private playlists, and lists like "Liked songs" have no address at all
-        const tracks = (this.detail?.item.uri === item.uri && this.detail.children ? this.detail.children
-          : (await this.browse(this.spotifyBrowser!, item)).children?.map(browseToItem) ?? []).filter(c => c.media_type === 'track')
-        const from = Math.max(0, options.start ? tracks.findIndex(c => c.uri === options.start!.uri) : 0)
-        const list = tracks.slice(from, from + MAX_TRACKS)
-        if (!list.length) throw new Error(t(this.hass, 'mu.open_failed'))
-        await this.call('music_assistant', 'play_media', id, { media_id: list.map(playableUri), media_type: 'track', enqueue })
+        // A Spotify list with an address plays as itself: one lookup, so it starts at once
+        const direct = /^spotify:(playlist|album):/.test(playableUri(item))
+        const played = direct && await this.call('music_assistant', 'play_media', id, {
+          ...data(item), ...(options.start ? { start_item: playableUri(options.start) } : {}),
+        })?.then(() => true, () => false)
+        // Else as its tracks: Music Assistant's own Spotify login may not see another account's private
+        // playlists, and lists like "Liked songs" have no address at all
+        if (!played) {
+          const tracks = (this.detail?.item.uri === item.uri && this.detail.children ? this.detail.children
+            : (await this.browse(this.spotifyBrowser!, item)).children?.map(browseToItem) ?? []).filter(c => c.media_type === 'track')
+          const from = Math.max(0, options.start ? tracks.findIndex(c => c.uri === options.start!.uri) : 0)
+          const list = tracks.slice(from, from + MAX_TRACKS)
+          if (!list.length) throw new Error(t(this.hass, 'mu.open_failed'))
+          await this.call('music_assistant', 'play_media', id, { media_id: list.map(playableUri), media_type: 'track', enqueue })
+        }
       } else if (options.start) {
         // A track in a playlist or album: the whole list from that track on, as in HArmony; alone if that fails
         await this.call('music_assistant', 'play_media', id, { ...data(item), start_item: options.start.uri })
