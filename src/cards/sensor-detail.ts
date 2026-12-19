@@ -5,7 +5,7 @@
 import { css, html, nothing } from 'lit'
 import { DetailCard } from './detail-base'
 import { t } from '../i18n'
-import { ALARM_CLASSES } from '../detail'
+import { ALARM_CLASSES, sensorHistory } from '../detail'
 import { deviceClassOf, entityIcon, isUnavailable } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { detail } from '../styles/detail'
@@ -79,11 +79,7 @@ export class AdSensorDetail extends DetailCard {
     this.loading = true
     this.loadedAt = Date.now()
     try {
-      const result = await hass.callWS<Record<string, { s: string; lu: number }[]>>({
-        type: 'history/history_during_period', start_time: new Date(Date.now() - DAY).toISOString(), entity_ids: [id],
-        minimal_response: true, no_attributes: true, significant_changes_only: false,
-      })
-      this.history = result?.[id] ?? []
+      this.history = await sensorHistory(hass, id, this.loadedAt - DAY)
     } catch {
       // No history (recorder off, no access): the window goes without the strip
       this.history = undefined

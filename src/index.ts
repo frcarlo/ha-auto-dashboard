@@ -38,6 +38,15 @@ import { AdClimateDetail } from './cards/climate-detail'
 import { AdLockDetail } from './cards/lock-detail'
 import { AdVacuumDetail } from './cards/vacuum-detail'
 import { AdSensorDetail } from './cards/sensor-detail'
+import { AdReadingDetail } from './cards/reading-detail'
+import { AdSwitchDetail } from './cards/switch-detail'
+import { AdCoverDetail } from './cards/cover-detail'
+import { AdAlarmDetail } from './cards/alarm-detail'
+import { AdPersonDetail } from './cards/person-detail'
+import { AdRunDetail } from './cards/run-detail'
+import { AdUpdateDetail } from './cards/update-detail'
+import { AdHelperDetail } from './cards/helper-detail'
+import { AdMediaDetail } from './cards/media-detail'
 import { AdCameraDetail } from './cards/camera-detail'
 import { AdRow } from './cards/row'
 import { AdCalendar } from './cards/calendar'
@@ -123,6 +132,15 @@ define('ad-climate-detail', AdClimateDetail)
 define('ad-lock-detail', AdLockDetail)
 define('ad-vacuum-detail', AdVacuumDetail)
 define('ad-sensor-detail', AdSensorDetail)
+define('ad-reading-detail', AdReadingDetail)
+define('ad-switch-detail', AdSwitchDetail)
+define('ad-cover-detail', AdCoverDetail)
+define('ad-alarm-detail', AdAlarmDetail)
+define('ad-person-detail', AdPersonDetail)
+define('ad-run-detail', AdRunDetail)
+define('ad-update-detail', AdUpdateDetail)
+define('ad-helper-detail', AdHelperDetail)
+define('ad-media-detail', AdMediaDetail)
 define('ad-camera-detail', AdCameraDetail)
 define('ad-row', AdRow)
 define('ad-calendar', AdCalendar)

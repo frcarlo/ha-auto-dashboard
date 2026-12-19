@@ -9,7 +9,7 @@ import { tokens } from '../styles/tokens'
 import { t } from '../i18n'
 import { entityName } from '../presentation'
 import { entityAreaId } from '../model'
-import { cardReady, moreInfoFor, type MoreInfoSettings, type MoreInfoTarget } from '../more-info'
+import { cardReady, moreInfoFor, ruleOf, type MoreInfoSettings, type MoreInfoTarget } from '../more-info'
 import { canPopOut, feedPopOut, popOut } from '../pop-out'
 import { maTwin } from '../twins'
 import type { HomeAssistant } from '../types'
@@ -46,7 +46,8 @@ export class AdMoreInfo extends BaseCard<MoreInfoConfig> {
     let id = entityId
     let target = moreInfoFor(this.config, entityId)
     // A speaker's own player (Sonos, Cast) opens the player of its Music Assistant twin
-    const twin = !target && this.hass ? maTwin(this.hass, entityId) : undefined
+    const fallback = !target || (target.kind === 'card' && target.card.type === 'custom:ad-media-detail')
+    const twin = fallback && this.hass && ruleOf(this.config.rules, entityId) === undefined ? maTwin(this.hass, entityId) : undefined
     if (twin && moreInfoFor(this.config, twin)?.kind === 'player') {
       id = twin
       target = { kind: 'player' }

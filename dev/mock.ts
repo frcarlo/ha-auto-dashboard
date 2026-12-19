@@ -19,8 +19,10 @@ const defs: Def[] = [
   ['sensor.wohnzimmer_co2', '612', { friendly_name: 'Wohnzimmer CO2', device_class: 'carbon_dioxide', unit_of_measurement: 'ppm' }, 'wohnzimmer'],
   ['binary_sensor.wohnzimmer_fenster', 'on', { friendly_name: 'Wohnzimmer Fenster', device_class: 'window' }, 'wohnzimmer'],
   ['media_player.wohnzimmer_sonos', 'playing', { friendly_name: 'Wohnzimmer Sonos', media_title: 'Teardrop', media_artist: 'Massive Attack', supported_features: 16417 }, 'wohnzimmer'],
-  ['cover.wohnzimmer_dachfenster', 'closed', { friendly_name: 'Wohnzimmer Dachfenster', device_class: 'window', current_position: 0 }, 'wohnzimmer'],
-  ['cover.wohnzimmer_rollo', 'open', { friendly_name: 'Wohnzimmer Rollo', current_position: 70 }, 'wohnzimmer'],
+  ['cover.wohnzimmer_dachfenster', 'closed', { friendly_name: 'Wohnzimmer Dachfenster', supported_features: 15, device_class: 'window', current_position: 0 }, 'wohnzimmer'],
+  ['input_boolean.gastmodus', 'off', { friendly_name: 'Gastmodus' }, 'wohnzimmer'],
+  ['fan.wohnzimmer', 'on', { friendly_name: 'Wohnzimmer Ventilator', percentage: 60, percentage_step: 10, supported_features: 63, oscillating: true, direction: 'forward', preset_modes: ['Natur', 'Nacht', 'Turbo'], preset_mode: 'Natur' }, 'wohnzimmer'],
+  ['cover.wohnzimmer_rollo', 'open', { friendly_name: 'Wohnzimmer Rollo', device_class: 'shutter', supported_features: 143, current_tilt_position: 35, current_position: 70 }, 'wohnzimmer'],
   ['switch.wohnzimmer_steckdose', 'off', { friendly_name: 'Wohnzimmer Steckdose', device_class: 'outlet' }, 'wohnzimmer'],
   ['scene.wohnzimmer_kino', new Date(Date.now() - 2 * 3600_000).toISOString(), { friendly_name: 'Wohnzimmer Kino', id: 'kino' }, 'wohnzimmer'],
   // A kitchen timer that runs, and one that waits
@@ -41,8 +43,8 @@ const defs: Def[] = [
   ['button.kuche_dunstabzug_identifizieren', 'unknown', { friendly_name: 'Dunstabzug Identifizieren' }, 'kuche'],
 
   ['light.esszimmer', 'on', { friendly_name: 'Esszimmer', brightness: 90, supported_color_modes: ['brightness'] }, 'esszimmer'],
-  ['cover.esszimmer', 'closed', { friendly_name: 'Esszimmer Rollo', current_position: 0 }, 'esszimmer'],
-  ['cover.esszimmer_markise', 'open', { friendly_name: 'Esszimmer Markise', device_class: 'awning', current_position: 60 }, 'esszimmer'],
+  ['cover.esszimmer', 'closed', { friendly_name: 'Esszimmer Rollo', supported_features: 15, current_position: 0 }, 'esszimmer'],
+  ['cover.esszimmer_markise', 'open', { friendly_name: 'Esszimmer Markise', supported_features: 15, device_class: 'awning', current_position: 60 }, 'esszimmer'],
 
   // Supports lock.open (feature 1), like the Nuki: the doorbell popup offers "Open door"
   ['lock.eingangstur', 'locked', { friendly_name: 'Haustür', supported_features: 1 }, 'eingangstur'],
@@ -58,7 +60,7 @@ const defs: Def[] = [
   ['light.schlafzimmer', 'off', { friendly_name: 'Schlafzimmer Licht', supported_color_modes: ['brightness'] }, 'schlafzimmer'],
   ['binary_sensor.schlafzimmer_fenster', 'off', { friendly_name: 'Schlafzimmer Fenster', device_class: 'window' }, 'schlafzimmer'],
   ['sensor.schlafzimmer_luftfeuchte', '55', { friendly_name: 'Schlafzimmer Luftfeuchte', device_class: 'humidity', unit_of_measurement: '%' }, 'schlafzimmer'],
-  ['cover.schlafzimmer', 'closed', { friendly_name: 'Schlafzimmer Rollo', current_position: 0 }, 'schlafzimmer'],
+  ['cover.schlafzimmer', 'closed', { friendly_name: 'Schlafzimmer Rollo', supported_features: 15, current_position: 0 }, 'schlafzimmer'],
 
   ['light.bad', 'off', { friendly_name: 'Bad Spiegel', supported_color_modes: ['onoff'] }, 'bad'],
   ['climate.bad', 'off', { friendly_name: 'Bad Heizung', current_temperature: 19.8, temperature: 21 }, 'bad'],
@@ -82,7 +84,7 @@ const defs: Def[] = [
   // Double Take writes who it recognized at the door into this helper, through an automation
   ['input_text.gesicht_haustur', 'Leni', { friendly_name: 'Gesicht Haustür', icon: 'mdi:face-recognition' }, 'eingangstur'],
   ['binary_sensor.garage_tor', 'on', { friendly_name: 'Garagentor', device_class: 'garage_door' }, 'garage'],
-  ['cover.garage_tor', 'open', { friendly_name: 'Garagentorantrieb', device_class: 'garage' }, 'garage'],
+  ['cover.garage_tor', 'open', { friendly_name: 'Garagentorantrieb', supported_features: 11, device_class: 'garage' }, 'garage'],
   ['binary_sensor.garage_rauch', 'off', { friendly_name: 'Garage Rauchmelder', device_class: 'smoke' }, 'garage'],
 ]
 
@@ -322,7 +324,7 @@ const deviceDefs: DeviceDef[] = [
   // Companion app: Frank's phone, his iPhone and watch, Leni's phone; the persons list their trackers
   {
     id: 'dev-pixel', name: 'Pixel 8', model: 'Pixel 8', area: '', platform: 'mobile_app', entities: [
-      ['device_tracker.pixel_8', 'home', { friendly_name: 'Pixel 8', source_type: 'gps' }],
+      ['device_tracker.pixel_8', 'home', { friendly_name: 'Pixel 8', source_type: 'gps', gps_accuracy: 12 }],
       ['sensor.pixel_8_battery_level', '64', { friendly_name: 'Pixel 8 Battery level', device_class: 'battery', unit_of_measurement: '%' }],
       ['sensor.pixel_8_battery_state', 'charging', { friendly_name: 'Pixel 8 Battery state' }],
       ['binary_sensor.pixel_8_is_charging', 'on', { friendly_name: 'Pixel 8 Is charging', device_class: 'battery_charging' }],
@@ -603,15 +605,27 @@ const deviceDefs: DeviceDef[] = [
 ]
 
 const extras: HassEntity[] = [
+  { entity_id: 'automation.flur_licht', state: 'on', attributes: { friendly_name: 'Licht im Flur', last_triggered: new Date(Date.now() - 320000).toISOString() } },
+  { entity_id: 'input_number.ziel', state: '21.5', attributes: { friendly_name: 'Zieltemperatur', min: 16, max: 26, step: 0.5, mode: 'box', unit_of_measurement: '°C' } },
+  { entity_id: 'input_select.modus', state: 'Tag', attributes: { friendly_name: 'Hausmodus', options: ['Tag', 'Nacht', 'Urlaub'] } },
+  { entity_id: 'input_datetime.wecker', state: '2026-12-20 07:30:00', attributes: { friendly_name: 'Wecker', has_time: true, has_date: true } },
+  { entity_id: 'text.gruss', state: 'Willkommen', attributes: { friendly_name: 'Begrüßung', min: 2, max: 32, pattern: '[A-Za-z ]+' } },
+  { entity_id: 'input_button.klingel', state: 'unknown', attributes: { friendly_name: 'Klingel', icon: 'mdi:bell' } },
+  { entity_id: 'counter.kaffee', state: '4', attributes: { friendly_name: 'Tassen Kaffee', minimum: 0 } },
+  { entity_id: 'siren.flur', state: 'off', attributes: { friendly_name: 'Sirene', supported_features: 15, available_tones: ['Alarm', 'Gong'] } },
+  { entity_id: 'media_player.studio', state: 'playing', attributes: { friendly_name: 'Studio', media_title: 'Teardrop', media_artist: 'Massive Attack',
+    entity_picture: cover(280, 'Mezzanine'), supported_features: 18877, volume_level: 0.36, source: 'Radio', source_list: ['Radio', 'Bluetooth'] } },
   { entity_id: 'sensor.flur_batterie', state: '9', attributes: { friendly_name: 'Flur Bewegungsmelder Batterie', device_class: 'battery', unit_of_measurement: '%' } },
   { entity_id: 'script.gute_nacht', state: 'off', attributes: { friendly_name: 'Gute Nacht', icon: 'mdi:weather-night', last_triggered: new Date(Date.now() - 15 * 3600_000).toISOString() } },
   { entity_id: 'sensor.kuche_fenster_batterie', state: '34', attributes: { friendly_name: 'Küche Fenster Batterie', device_class: 'battery', unit_of_measurement: '%' } },
-  { entity_id: 'update.zigbee_router', state: 'on', attributes: { friendly_name: 'Zigbee Router Firmware', installed_version: '1.2.0', latest_version: '1.3.1' } },
+  { entity_id: 'update.zigbee_router', state: 'on', attributes: { friendly_name: 'Zigbee Router Firmware', installed_version: '1.2.0', latest_version: '1.3.1',
+    title: 'Zigbee Router', supported_features: 5, release_summary: 'Stabilere Verbindungen und kürzere Reaktionszeiten.', release_url: 'https://www.home-assistant.io/blog/' } },
   { entity_id: 'sensor.netz_leistung', state: '4.12', attributes: { friendly_name: 'Netz Leistung', device_class: 'power', unit_of_measurement: 'kW' } },
   { entity_id: 'sensor.pv_leistung', state: '860', attributes: { friendly_name: 'PV Leistung', device_class: 'power', unit_of_measurement: 'W' } },
-  { entity_id: 'person.frank', state: 'home', attributes: { friendly_name: 'Frank Carlo', device_trackers: ['device_tracker.pixel_8', 'device_tracker.iphone_15', 'device_tracker.pixel_watch_4'] } },
+  { entity_id: 'person.frank', state: 'home', last_changed: new Date(Date.now() - 3600000).toISOString(), attributes: { friendly_name: 'Frank Carlo', source: 'device_tracker.pixel_8',
+    entity_picture: still('#94a3b8', '#475569', '<circle cx="320" cy="145" r="85" fill="#fed7aa"/><circle cx="320" cy="398" r="154" fill="#1e293b"/>'), device_trackers: ['device_tracker.pixel_8', 'device_tracker.iphone_15', 'device_tracker.pixel_watch_4'] } },
   { entity_id: 'person.leni', state: 'not_home', attributes: { friendly_name: 'Leni', device_trackers: ['device_tracker.galaxy_a35'] } },
-  { entity_id: 'alarm_control_panel.haus', state: 'armed_home', attributes: { friendly_name: 'Alarmanlage' } },
+  { entity_id: 'alarm_control_panel.haus', state: 'armed_home', attributes: { friendly_name: 'Alarmanlage', supported_features: 55, code_format: 'number' } },
   {
     entity_id: 'weather.home', state: 'partlycloudy', attributes: {
       friendly_name: 'Zuhause', temperature: 11.2, temperature_unit: '°C', apparent_temperature: 8.6, humidity: 74, pressure: 1018, pressure_unit: 'hPa',
@@ -644,6 +658,14 @@ function cameraHistory(since: number, ids: string[]) {
   ]
   const now = Date.now()
   const out: Record<string, { s: string; lu: number }[]> = {}
+  if (ids.includes('sensor.wohnzimmer_temperatur')) {
+    out['sensor.wohnzimmer_temperatur'] = Array.from({ length: Math.ceil((now - since) / 600_000) }, (_, i) => ({
+      s: (21.3 + 1.4 * Math.sin(i / 23) + 0.25 * Math.sin(i / 4)).toFixed(2), lu: (since + i * 600_000) / 1000,
+    }))
+  }
+  if (ids.includes('sensor.pixel_8_next_alarm')) {
+    out['sensor.pixel_8_next_alarm'] = [12, 4, 1].map(h => ({ s: new Date(now + h * 3600_000).toISOString(), lu: now / 1000 - h * 3600 }))
+  }
   // Leni came home with the person detection 420 minutes ago, Tom rang 331 minutes ago
   if (ids.includes('input_text.gesicht_haustur')) {
     out['input_text.gesicht_haustur'] = [{ s: 'Leni', lu: since / 1000 }, ...[[420, 'Leni'], [331, 'Tom']].flatMap(([ago, name]) => {
@@ -879,7 +901,7 @@ export function createHass(dark: boolean, options: { presetSchedule?: boolean } 
     panels: { d5369777_music_assistant: { url_path: 'd5369777_music_assistant', config: { addon: 'd5369777_music_assistant' } } },
     formatEntityState: (e: HassEntity) => {
       const map: Record<string, string> = {
-        on: 'An', off: 'Aus', open: 'Offen', closed: 'Geschlossen', locked: 'Verriegelt', unlocked: 'Entriegelt', jammed: 'Blockiert',
+        home: 'Zuhause', not_home: 'Unterwegs', active: 'Aktiv', on: 'An', off: 'Aus', open: 'Offen', closed: 'Geschlossen', locked: 'Verriegelt', unlocked: 'Entriegelt', jammed: 'Blockiert',
         docked: 'Angedockt', cleaning: 'Saugt', returning: 'Kehrt zurück', idle: 'Untätig', error: 'Fehler',
         playing: 'Spielt', paused: 'Pausiert', heat: 'Heizen', armed_home: 'Scharf (zu Hause)', disarmed: 'Unscharf', triggered: 'Ausgelöst', partlycloudy: 'Teilweise bewölkt', unavailable: 'Nicht verfügbar',
       }
@@ -1107,6 +1129,17 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
     if (service === 'turn_on') state = domain === 'scene' ? new Date().toISOString() : 'on'
     if (service === 'press') state = new Date().toISOString()
     if (service === 'turn_off') state = 'off'
+    if (domain === 'alarm_control_panel' && service.startsWith('alarm_arm_')) state = service.replace('alarm_arm_', 'armed_')
+    if (domain === 'alarm_control_panel' && service === 'alarm_disarm') state = 'disarmed'
+    if (domain === 'automation' && service === 'trigger') attributes.last_triggered = new Date().toISOString()
+    if (domain === 'input_datetime') state = [data.date, data.time].filter(Boolean).join(' ')
+    if (domain === 'counter') {
+      if (service === 'reset') state = String(attributes.initial ?? 0)
+      if (service === 'increment' || service === 'decrement') state = String(Number(state) + (service === 'increment' ? 1 : -1) * (attributes.step ?? 1))
+    }
+    if (domain === 'media_player' && service === 'select_source') attributes.source = data.source
+    if (domain === 'update' && service === 'install') { attributes.in_progress = true; attributes.update_percentage = 42 }
+    if (domain === 'update' && service === 'skip') state = 'off'
     if (service === 'select_option') state = String(data.option)
     if (service === 'set_value') state = String(data.value)
     if (domain === 'vacuum') state = ({ start: 'cleaning', pause: 'paused', stop: 'idle', return_to_base: 'returning' } as Record<string, string>)[service] ?? state
@@ -1138,7 +1171,13 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
       if (temp !== undefined) attributes.temperature = temp
     }
     if (domain === 'climate' && service === 'set_temperature' && attributes.preset_modes) attributes.preset_mode = 'none'
+    if (domain === 'fan') {
+      Object.assign(attributes, data)
+      if (service === 'set_percentage') state = data.percentage ? 'on' : 'off'
+    }
     if (domain === 'cover') {
+      if (service === 'set_cover_position') { attributes.current_position = data.position; state = data.position ? 'open' : 'closed' }
+      if (service === 'set_cover_tilt_position') attributes.current_tilt_position = data.tilt_position
       if (service === 'open_cover') { state = 'open'; attributes.current_position = 100 }
       if (service === 'close_cover') { state = 'closed'; attributes.current_position = 0 }
     }

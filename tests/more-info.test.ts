@@ -5,6 +5,7 @@ const players = [{ entity: 'media_player.buero', name: 'Büro', ma: true }]
 
 describe('more_info rules', () => {
   it('opens the player for a music speaker without any rule', () => {
+    expect(moreInfoFor({ players, details: true }, 'media_player.buero')).toEqual({ kind: 'player' })
     expect(moreInfoFor({ players }, 'media_player.buero')).toEqual({ kind: 'player' })
   })
 
@@ -14,15 +15,46 @@ describe('more_info rules', () => {
     expect(moreInfoFor(undefined, 'media_player.buero')).toBeUndefined()
   })
 
+  it.each([
+    ['alarm_control_panel', 'alarm'],
+    ['person', 'person'],
+    ['device_tracker', 'person'],
+    ['script', 'run'],
+    ['scene', 'run'],
+    ['automation', 'run'],
+    ['update', 'update'],
+    ['input_number', 'helper'],
+    ['number', 'helper'],
+    ['input_select', 'helper'],
+    ['select', 'helper'],
+    ['input_datetime', 'helper'],
+    ['input_text', 'helper'],
+    ['text', 'helper'],
+    ['button', 'helper'],
+    ['input_button', 'helper'],
+    ['timer', 'helper'],
+    ['counter', 'helper'],
+    ['siren', 'helper'],
+    ['media_player', 'media'],
+
+    ['sensor', 'reading'], ['switch', 'switch'], ['input_boolean', 'switch'], ['fan', 'switch'], ['cover', 'cover'],
+  ])('opens the %s detail only when enabled and respects overrides', (domain, card) => {
+    const entity = domain + '.test'
+    const settings = { players, details: true }
+    expect(moreInfoFor(settings, entity)).toEqual({ kind: 'card', card: { type: 'custom:ad-' + card + '-detail', entity } })
+    expect(moreInfoFor({ players }, entity)).toBeUndefined()
+    expect(moreInfoFor({ ...settings, rules: { [domain]: false } }, entity)).toBeUndefined()
+    expect(moreInfoFor({ ...settings, rules: { [entity]: { type: 'tile' } } }, entity)).toEqual({ kind: 'card', card: { type: 'tile', entity } })
+  })
+
   it('opens the own dial for thermostats too, and nothing own for other types', () => {
     expect(moreInfoFor({ players, details: true }, 'climate.bad')).toEqual({ kind: 'card', card: { type: 'custom:ad-climate-detail', entity: 'climate.bad' } })
     expect(moreInfoFor({ players, details: true, rules: { climate: false } }, 'climate.bad')).toBeUndefined()
-    expect(moreInfoFor({ players, details: true }, 'cover.bad')).toBeUndefined()
+    expect(moreInfoFor({ players, details: true }, 'event.bad')).toBeUndefined()
   })
 
   it('opens the own dial for lights when the dashboard has it, unless a rule says otherwise', () => {
     expect(moreInfoFor({ players, details: true }, 'light.kitchen')).toEqual({ kind: 'card', card: { type: 'custom:ad-light-detail', entity: 'light.kitchen' } })
-    expect(moreInfoFor({ players, details: true }, 'switch.kitchen')).toBeUndefined()
     expect(moreInfoFor({ players, details: true, rules: { light: false } }, 'light.kitchen')).toBeUndefined()
     expect(moreInfoFor({ players, details: true, rules: { 'light.kitchen': false } }, 'light.kitchen')).toBeUndefined()
     expect(moreInfoFor({ players, details: true, rules: { light: { type: 'tile' } } }, 'light.kitchen')).toEqual({ kind: 'card', card: { type: 'tile', entity: 'light.kitchen' } })

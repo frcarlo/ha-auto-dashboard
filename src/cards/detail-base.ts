@@ -34,7 +34,7 @@ export abstract class DetailCard<C extends DetailConfig = DetailConfig> extends 
   protected related(): HassEntity[] {
     const hass = this.hass!
     const id = this.config!.entity
-    return [...deviceReadings(hass, id), ...deviceChoices(hass, id), ...deviceButtons(hass, id)]
+    return [...this.readings(), ...deviceChoices(hass, id), ...deviceButtons(hass, id)]
   }
 
   disconnectedCallback() {
@@ -110,9 +110,13 @@ export abstract class DetailCard<C extends DetailConfig = DetailConfig> extends 
         () => this.call(button.entity_id.split('.')[0]!, 'press', button.entity_id), { disabled: isUnavailable(button) || !this.canControl(button.entity_id) }))
   }
 
+  protected readings() {
+    return deviceReadings(this.hass!, this.config!.entity)
+  }
+
   /** Readings of the device as rows; a tap opens the reading's own window */
   protected renderReadings(alarm: (e: HassEntity) => boolean = () => false) {
-    const readings = deviceReadings(this.hass!, this.config!.entity)
+    const readings = this.readings()
     if (!readings.length) return nothing
     const device = entityName(this.entity)
     return html`<div class="section">

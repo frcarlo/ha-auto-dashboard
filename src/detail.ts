@@ -61,3 +61,60 @@ export function doorOf(hass: HomeAssistant, lockId: string): HassEntity | undefi
 
 /** On/off sensors that mean danger when on; the window shows them red instead of in the accent */
 export const ALARM_CLASSES = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'problem', 'tamper', 'heat', 'cold', 'sound', 'vibration']
+
+export type SensorChange = { s: string; lu: number }
+
+/** Recorder's compact states, with timestamps in seconds, for both kinds of sensor. */
+export async function sensorHistory(hass: HomeAssistant, id: string, since: number): Promise<SensorChange[]> {
+  const result = await hass.callWS?.<Record<string, SensorChange[]>>({
+    type: 'history/history_during_period', start_time: new Date(since).toISOString(), entity_ids: [id],
+    minimal_response: true, no_attributes: true, significant_changes_only: false,
+  })
+  return result?.[id] ?? []
+}
+
+/** Sample statistics use every reading, even when the curve needs fewer points. */
+export function readingStats(changes: SensorChange[]) {
+  let min = Infinity, max = -Infinity, sum = 0
+  const points: [number, number][] = []
+  for (const { s, lu } of changes) {
+    const value = Number(s)
+    if (!s.trim() || !Number.isFinite(value)) continue
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+    sum += value
+    points.push([lu * 1000, value])
+  }
+  if (!points.length) return undefined
+  // Keep the peaks of each bucket so short spikes still agree with the reported extrema.
+  const curve = [points[0]!]
+  const stride = Math.ceil(points.length / 299)
+  for (let i = 1; i < points.length - 1; i += stride) {
+    let low = points[i]!, high = low
+    for (let j = i + 1; j < Math.min(i + stride, points.length - 1); j++) {
+      const point = points[j]!
+      if (point[1] < low[1]) low = point
+      if (point[1] > high[1]) high = point
+    }
+    if (low === high) curve.push(low)
+    else curve.push(...(low[0] < high[0] ? [low, high] : [high, low]))
+  }
+  if (points.length > 1) curve.push(points[points.length - 1]!)
+  return { min, max, avg: sum / points.length, points: curve }
+}
+
+const ARM_MODES = [
+  [1, 'home', 'home'], [2, 'away', 'exit-run'], [4, 'night', 'weather-night'],
+  [32, 'vacation', 'airplane'], [16, 'custom_bypass', 'shield-half-full'],
+] as const
+
+export function alarmModes(features: number) {
+  return ARM_MODES.filter(([bit]) => features & bit)
+}
+
+export function helperControl(entity: HassEntity) {
+  const domain = domainOf(entity.entity_id).replace(/^input_/, '')
+  if (domain === 'number') return entity.attributes.mode === 'box' ? 'number' : 'range'
+  if (domain === 'select') return Array.isArray(entity.attributes.options) && entity.attributes.options.length > 6 ? 'list' : 'chips'
+  return domain
+}

@@ -95,3 +95,22 @@ export const detail = css`
   }
   .link:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; border-radius: 4px; }
 `
+
+export const detailFields = css`
+  .wrap { --tone: var(--ad-primary); overflow-wrap: anywhere; }
+  .state, .chip { max-width: 100%; }
+  .chips { justify-content: center; }
+  .field { display: flex; flex-direction: column; width: 100%; gap: 6px; font-size: var(--ad-fs-s); }
+  input, select, progress {
+    box-sizing: border-box; width: 100%; min-width: 0; margin: 0; accent-color: rgb(var(--ad-primary));
+    color-scheme: light;
+  }
+  :host([dark]) :is(input, select) { color-scheme: dark; }
+  input:not([type=range]), select {
+    background: rgba(var(--ad-on-surface), .06); color: inherit; font: inherit; font-size: 16px;
+    border: 1px solid rgba(var(--ad-on-surface), .14); border-radius: var(--ad-pill, 16px); padding: 10px 16px;
+  }
+  option { background: Canvas; color: CanvasText; }
+  input[type=range] { height: 32px; }
+  .submit { background: rgb(var(--ad-primary)); color: rgb(var(--ad-on-primary)); }
+`

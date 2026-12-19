@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { timerLeft } from '../src/model'
 import type { HassEntity, HomeAssistant } from '../src/types'
-import { batteryIcon, batteryLevel, deviceButtons, deviceChoices, deviceReadings, doorOf } from '../src/detail'
+import { alarmModes, helperControl, batteryIcon, batteryLevel, deviceButtons, deviceChoices, deviceReadings, doorOf, readingStats } from '../src/detail'
 import { onStretches } from '../src/cards/sensor-detail'
 import { kelvinRgb } from '../src/cards/light-detail'
 import { moreInfoFor } from '../src/more-info'
@@ -51,6 +52,21 @@ function fakeHass(): HomeAssistant {
 }
 
 describe('detail windows', () => {
+  it('ignores missing readings, keeps zero and converts recorder seconds to milliseconds', () => {
+    const changes = ['unavailable', ' ', 'unknown', '-2', '0', '8'].map((s, lu) => ({ s, lu }))
+    expect(readingStats(changes.slice(0, 3))).toBeUndefined()
+    expect(readingStats(changes)).toEqual({ min: -2, max: 8, avg: 2, points: [[3000, -2], [4000, 0], [5000, 8]] })
+  })
+
+  it('bounds the curve but uses all samples for statistics and retains its last point', () => {
+    const stats = readingStats(Array.from({ length: 1200 }, (_, lu) => ({ s: lu === 1 ? '1200' : '0', lu })))!
+    expect(stats.avg).toBe(1)
+    expect(stats.max).toBe(1200)
+    expect(stats.points).toContainEqual([1000, 1200])
+    expect(stats.points.length).toBeLessThanOrEqual(601)
+    expect(stats.points.at(-1)).toEqual([1199000, 0])
+  })
+
   it('takes the battery from the entity, else from a battery sensor of its device', () => {
     const hass = fakeHass()
     expect(batteryLevel(hass, hass.states['lock.tuer']!)).toBe(64)
@@ -108,5 +124,28 @@ describe('detail windows', () => {
     expect(b1).toBeLessThan(r1)
     expect(b2).toBeGreaterThan(200)
     expect(r2).toBeGreaterThan(240)
+  })
+})
+
+describe('detail controls', () => {
+  it('only offers supported arm modes and excludes the trigger feature', () => {
+    expect(alarmModes(8)).toEqual([])
+    expect(alarmModes(1 | 4 | 16 | 32).map(([, mode]) => mode)).toEqual(['home', 'night', 'vacation', 'custom_bypass'])
+    expect(alarmModes(2).map(([, mode]) => mode)).toEqual(['away'])
+  })
+
+  it('counts down to the finish, stops at zero and keeps a paused value', () => {
+    const timer = st('timer.tea', 'active', { finishes_at: new Date(5000).toISOString(), remaining: '0:02:30' })
+    expect(timerLeft(timer, 1000)).toBe(4000)
+    expect(timerLeft(timer, 6000)).toBe(0)
+    expect(timerLeft({ ...timer, state: 'paused' }, 6000)).toBe(150000)
+  })
+
+  it('uses the helper mode and the number of choices', () => {
+    expect(helperControl(st('number.a', '1', { mode: 'box' }))).toBe('number')
+    expect(helperControl(st('input_number.a', '1'))).toBe('range')
+    expect(helperControl(st('select.a', '', { options: Array(6) }))).toBe('chips')
+    expect(helperControl(st('input_select.a', '', { options: Array(7) }))).toBe('list')
+    expect(helperControl(st('input_datetime.a', ''))).toBe('datetime')
   })
 })

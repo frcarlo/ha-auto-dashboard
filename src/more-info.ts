@@ -25,7 +25,7 @@ export interface MoreInfoSettings {
   /** The TVs: a tap on one opens its remote */
   tvs?: Tv[]
   tv_apps?: TvApp[]
-  /** Lights, thermostats, locks, vacuums, on/off sensors and cameras open the dashboard's own windows (cards/light-detail.ts, climate-detail.ts) unless a rule says otherwise */
+  /** Supported devices open the dashboard's own windows (cards/light-detail.ts, climate-detail.ts) unless a rule says otherwise */
   details?: boolean
   /** The cameras as the camera page knows them, with their detections and lights, for the camera's window */
   cameras?: CameraInfo[]
@@ -51,6 +51,28 @@ export function withEntity(card: MoreInfoCard, entityId: string): MoreInfoCard {
 
 /** The dashboard's own detail cards, per device type */
 const DETAILS: Record<string, string> = {
+  alarm_control_panel: 'custom:ad-alarm-detail',
+  person: 'custom:ad-person-detail',
+  device_tracker: 'custom:ad-person-detail',
+  script: 'custom:ad-run-detail',
+  scene: 'custom:ad-run-detail',
+  automation: 'custom:ad-run-detail',
+  update: 'custom:ad-update-detail',
+  input_number: 'custom:ad-helper-detail',
+  number: 'custom:ad-helper-detail',
+  input_select: 'custom:ad-helper-detail',
+  select: 'custom:ad-helper-detail',
+  input_datetime: 'custom:ad-helper-detail',
+  input_text: 'custom:ad-helper-detail',
+  text: 'custom:ad-helper-detail',
+  button: 'custom:ad-helper-detail',
+  input_button: 'custom:ad-helper-detail',
+  timer: 'custom:ad-helper-detail',
+  counter: 'custom:ad-helper-detail',
+  siren: 'custom:ad-helper-detail',
+  media_player: 'custom:ad-media-detail',
+  sensor: 'custom:ad-reading-detail', cover: 'custom:ad-cover-detail',
+  switch: 'custom:ad-switch-detail', input_boolean: 'custom:ad-switch-detail', fan: 'custom:ad-switch-detail',
   light: 'custom:ad-light-detail', climate: 'custom:ad-climate-detail', lock: 'custom:ad-lock-detail',
   vacuum: 'custom:ad-vacuum-detail', binary_sensor: 'custom:ad-sensor-detail', camera: 'custom:ad-camera-detail',
 }
@@ -64,14 +86,15 @@ export function moreInfoFor(settings: MoreInfoSettings | undefined, entityId: st
   // A TV opens its remote, unless a rule says otherwise
   const tv = rule === undefined ? tvOf(settings.tvs, entityId) : undefined
   if (tv) return { kind: 'card', card: { type: 'custom:ad-tv', tv, ...(settings.tv_apps ? { apps: settings.tv_apps } : {}) } }
+  const speaker = domainOf(entityId) === 'media_player'
+  if (rule === 'player') return speaker ? { kind: 'player' } : undefined
+  if (speaker && settings.players.some(p => p.entity === entityId)) return { kind: 'player' }
   const detail = rule === undefined && settings.details ? DETAILS[domainOf(entityId)] : undefined
   if (detail) {
     const camera = domainOf(entityId) === 'camera' ? settings.cameras?.find(c => c.entity === entityId) : undefined
     return { kind: 'card', card: { type: detail, entity: entityId, ...(camera ? { camera } : {}) } }
   }
-  const speaker = domainOf(entityId) === 'media_player'
-  if (rule === 'player') return speaker ? { kind: 'player' } : undefined
-  return speaker && settings.players.some(p => p.entity === entityId) ? { kind: 'player' } : undefined
+  return undefined
 }
 
 /**
