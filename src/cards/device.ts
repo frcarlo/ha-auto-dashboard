@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { deviceLabel, type DeviceCard } from '../devices'
 import { domainOf, entityIcon, entityName, isActive, isUnavailable, shortName } from '../presentation'
 import { switchAsk } from '../model'
+import { noirRange } from '../styles/noir'
 import { tokens } from '../styles/tokens'
 import type { HassEntity, HomeAssistant } from '../types'
 
@@ -149,6 +150,10 @@ export class AdDevice extends BaseCard<DeviceCardConfig> {
     .act.ask { background: rgb(var(--ad-warning)); color: #fff; }
     .act:disabled, .seg:disabled { opacity: 0.4; cursor: default; }
     .seg:focus-visible, .act:focus-visible, select:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
+    :host([noir]) .row.wide:has(input[type=range])::after {
+      content: ''; flex: 1 1 100%; height: 5px; margin: -6px 9px 0;
+      background: repeating-linear-gradient(to right, rgba(var(--ad-on-surface), 0.42) 0 1px, transparent 1px 10%);
+    }
     .switch {
       all: unset; cursor: pointer; flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px;
       background: rgba(var(--ad-on-surface), 0.2); transition: background 0.2s ease;
@@ -167,7 +172,7 @@ export class AdDevice extends BaseCard<DeviceCardConfig> {
     .foot button { all: unset; cursor: pointer; font-size: var(--ad-fs-s); opacity: var(--ad-o2); display: inline-flex; align-items: center; gap: 4px; }
     .foot button:hover { opacity: 1; }
     @media (prefers-reduced-motion: reduce) { .switch, .switch::after, .icon { transition: none; } }
-  `]
+  `, noirRange]
 
   getGridOptions() {
     return { columns: 12, rows: 'auto', min_columns: 6 }

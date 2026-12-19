@@ -49,6 +49,12 @@ export class AdScenes extends BaseCard<ScenesConfig> {
     /* Waiting for the second tap */
     button.armed { box-shadow: inset 0 0 0 2px rgb(var(--ad-primary)); }
     button.armed .sub { color: rgb(var(--ad-primary)); opacity: 1; font-weight: 500; }
+    :host([noir]) button { border-radius: var(--ad-pill); background: transparent; box-shadow: var(--ad-outline); }
+    :host([noir]) button:is(.armed, :has(.pulse, .success)) {
+      background: var(--ad-selected); color: var(--ad-on-selected); box-shadow: none;
+    }
+    :host([noir]) button.armed .sub { color: inherit; }
+    :host([noir]) button.armed .dot { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
     .dot.night { background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
   `]
 

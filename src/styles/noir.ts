@@ -26,6 +26,10 @@ export function useNoirFont() {
 export const noir = css`
   :host([noir]) {
     --ad-bg: #eeece9;
+    --ad-selected: #101212;
+    --ad-on-selected: #fff7f5;
+    --ad-outline: inset 0 0 0 1px rgba(var(--ad-on-surface), 0.22);
+    --ad-glass-rim: inset 0 0 0 1px var(--ad-edge), inset 0 1px 0 var(--ad-glass-hi);
     --ad-surface: #f8f7f5;
     --ad-surface-variant: #e4e1dc;
     --ad-on-surface: 4, 6, 6;
@@ -47,6 +51,8 @@ export const noir = css`
   }
   :host([noir][dark]) {
     --ad-bg: #040606;
+    --ad-selected: #fff7f5;
+    --ad-on-selected: #101212;
     --ad-surface: #121414;
     --ad-surface-variant: #1d2020;
     --ad-on-surface: 238, 236, 233;
@@ -62,6 +68,52 @@ export const noir = css`
     --ad-glass-bg: rgba(18, 20, 20, 0.55);
     --ad-glass-hi: rgba(255, 255, 255, 0.07);
   }
+
+  /* Selection is neutral, leaving mint and amber for device state. */
+  :host([noir]) :is(.seg[role=group], .range[role=group], .presets) { background: transparent; gap: 6px; }
+  :host([noir]) nav.tabs { gap: 6px; }
+  :host([noir]) nav.tabs button { padding: 8px 14px; border: 0; border-radius: var(--ad-pill); box-shadow: var(--ad-outline); }
+  :host([noir]) nav.tabs button[aria-current=true] { background: var(--ad-selected); color: var(--ad-on-selected); box-shadow: none; }
+  :host([noir]) :is(.chip[aria-pressed], .chip[aria-expanded], .chip.quiet, .alarm:not(.error), .tab, .range button, .seg button, .presets button, button.seg:not(.ask)) {
+    border-radius: var(--ad-pill); background: transparent; box-shadow: var(--ad-outline);
+  }
+  :host([noir]) :is(.chip, .tab, .range button, .seg button, .presets button, button.seg:not(.ask)):is([aria-pressed=true], [aria-selected=true], [aria-expanded=true]) {
+    background: var(--ad-selected); color: var(--ad-on-selected); box-shadow: none;
+  }
+  :host([noir]) :is(.chip[aria-pressed=true], .chip[aria-expanded=true], .tab[aria-selected=true]) ha-icon { color: inherit; }
+  :host([noir]) .tab[aria-selected=true] .n { background: color-mix(in srgb, currentColor 12%, transparent); }
+  :host([noir]) .tab[aria-selected=true] .lit { color: #ffae56; }
+  :host([noir][dark]) .tab[aria-selected=true] .lit { color: #984300; }
+
+  :host([noir]) :is(button.back, button.backlink):has(ha-icon) { background: transparent; opacity: 1; padding: 0; }
+  :host([noir]) :is(button.back, button.backlink) ha-icon {
+    display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--ad-glass-bg); box-shadow: var(--ad-glass-rim);
+  }
+  :host([noir]) :is(button.gear, button.close, header button.icon, nav button.search, .menu-wrap button.icon-btn) {
+    box-sizing: border-box; width: 44px; height: 44px; border-radius: 50%; opacity: 1;
+    background: var(--ad-glass-bg); box-shadow: var(--ad-glass-rim);
+  }
+  :host([noir]) :is(button.gear, button.close, header button.icon, nav button.search, .menu-wrap button.icon-btn):hover {
+    background: rgba(var(--ad-on-surface), 0.12);
+  }
+
+  /* Climate rows put the switch role on the entire row. */
+  :host([noir]) :is(.switch[role=switch], [role=switch] > .switch) {
+    position: relative; width: 52px; height: 30px; border-radius: var(--ad-pill);
+    background: var(--ad-surface-variant); box-shadow: var(--ad-outline);
+  }
+  :host([noir]) :is(.switch[role=switch], [role=switch] > .switch)::after {
+    content: ''; position: absolute; border-radius: 50%; background: #fff;
+    width: 24px; height: 24px; top: 3px; left: 3px; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.26);
+  }
+  :host([noir]) :is(.switch[aria-checked=true], [aria-checked=true] > .switch) {
+    background: rgb(var(--ad-primary)); box-shadow: none;
+  }
+  :host([noir]) :is(.switch[aria-checked=true], [aria-checked=true] > .switch)::after { transform: translateX(22px); }
+  :host([noir]) .switch[role=switch] ha-icon { display: none; }
+  :host([noir]) .switch.lamp[aria-checked=true] { background: rgb(var(--ad-warning)); }
+  :host([noir]) .switch.ask { box-shadow: inset 0 0 0 2px rgb(var(--ad-warning)); }
 
   /* A dark card with the warm glow of a lamp in its top left corner, a hairline and a faint light along the top */
   :host([noir]) .card {
@@ -117,4 +169,20 @@ export const noir = css`
   :host([noir]) .photo .pic { filter: saturate(0.6) brightness(0.62); }
   :host([noir]) .photo.night .pic { filter: saturate(0.5) brightness(0.45); }
   :host([noir]) .card.photo { background: #0b0d0d; }
+`
+
+/* Only device and music ranges. Clip the thumb's left shadow to a 2px line so the fill
+ * follows native drag and keyboard input without mirroring the value in JavaScript. */
+export const noirRange = css`
+  :host([noir]) input[type=range]:not(.progress input) {
+    appearance: none; height: 28px; padding: 0; overflow: hidden;
+    background: linear-gradient(rgba(var(--ad-on-surface), 0.18) 0 0) center / 100% 2px no-repeat;
+  }
+  :host([noir]) input[type=range]:not(.progress input)::-webkit-slider-thumb {
+    appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    box-shadow: inset 0 0 0 1px var(--ad-edge), calc(-100vw - 18px) 0 0 100vw var(--ad-selected);
+    clip-path: polygon(-100vw 8px, 0 8px, 0 0, 100% 0, 100% 100%, 0 100%, 0 10px, -100vw 10px);
+  }
+  :host([noir]) input[type=range]:not(.progress input)::-moz-range-progress { height: 2px; background: var(--ad-selected); }
+  :host([noir]) input[type=range]:not(.progress input)::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1px var(--ad-edge); }
 `

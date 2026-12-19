@@ -8,6 +8,7 @@ import {
   SPOTIFY_SECTIONS, browseToItem, canOpenItem, currentLine, fetchLyrics, formatTime, groupMembers, isSpotifyItem, itemSub, mediaPosition, playableUri,
   playerPicture, playsItem, secureImage, type Lyrics, type MediaItem, type MusicPlayer, type SpotifyAccount, type SpotifySection,
 } from '../music'
+import { noirRange } from '../styles/noir'
 import { tokens } from '../styles/tokens'
 import { canGroup, maDirect, maImageUrl, type MaDirect, type MaPlayer, type MaQueue, type MaQueueItem } from '../ma-direct'
 import type { HassEntity, NavPosition } from '../types'
@@ -461,6 +462,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); font-weight: 600; cursor: pointer; white-space: nowrap;
       background: rgba(var(--ad-on-surface), 0.08); }
     .chip ha-icon { --mdc-icon-size: 14px; }
+    :host([noir]) :is(button.chip, button.nav) { background: transparent; border-radius: var(--ad-pill); box-shadow: var(--ad-outline); }
+    :host([noir]) :is(.chip.on, .nav[aria-current=true]) { background: var(--ad-selected); color: var(--ad-on-selected); box-shadow: none; }
     .chip.on { background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
     .chip:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
     .sub-head { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; font-size: var(--ad-fs-s); font-weight: 600; opacity: var(--ad-o2); }
@@ -542,7 +545,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
       .nav[aria-current=true] { flex: 1; }
       .nav:not([aria-current=true]) span { display: none; }
     }
-  `]
+  `, noirRange]
 
   setConfig(config: MusicCardConfig) {
     // The window for one speaker opens on the big player, and the way back from the queue leads there

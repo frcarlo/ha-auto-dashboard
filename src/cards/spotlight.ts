@@ -154,7 +154,7 @@ export class AdSpotlight extends BaseCard<SpotlightConfig> {
       const on = !run && isActive(entity)
       const ask = this.asking === entity.entity_id && !!switchAsk(entity, this.hass)
       const again = ask ? t(this.hass, on ? 'off.again' : 'on.again') : undefined
-      return html`${again ? html`<span class="again">${again}</span>` : nothing}<button class="switch ${on ? 'on' : ''} ${ask ? 'ask' : ''} ${this.waiting(entity.entity_id) ? 'busy' : ''}"
+      return html`${again ? html`<span class="again">${again}</span>` : nothing}<button class="switch ${domain === 'light' ? 'lamp' : ''} ${on ? 'on' : ''} ${ask ? 'ask' : ''} ${this.waiting(entity.entity_id) ? 'busy' : ''}"
         role=${run ? nothing : 'switch'} aria-checked=${run ? nothing : String(on)} aria-label=${again ?? hit.title}
         @click=${(e: Event) => { e.stopPropagation(); this.flip(entity) }}>
         <ha-icon icon=${run ? 'mdi:play' : 'mdi:power'}></ha-icon>
