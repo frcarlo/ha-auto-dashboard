@@ -78,6 +78,7 @@ const F = { PAUSE: 1, SEEK: 2, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT
 
 const PLAYER_KEY = 'ad-music-player'
 const ACCOUNT_KEY = 'ad-music-spotify'
+const SORT_KEY = 'ad-music-sort'
 /** Music Assistant takes this many tracks at once when a Spotify list is played track by track */
 const MAX_TRACKS = 100
 const TYPES = ['playlist', 'album', 'artist', 'track', 'radio', 'podcast', 'audiobook', 'folder']
@@ -135,10 +136,13 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     lyrics: { state: true },
     fit: { state: true },
     maPlayerList: { state: true },
+    sortAz: { state: true },
   }
 
   view: View = 'home'
   selected?: string = readSaved()
+  /** The lists of a folder by name instead of in Spotify's order; remembered on this device */
+  sortAz = readSaved(SORT_KEY) === 'az'
   lib?: Library = library?.data
   libLoading = false
   libFailed = false
@@ -464,6 +468,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .chip ha-icon { --mdc-icon-size: 14px; }
     :host([noir]) :is(button.chip, button.nav) { background: transparent; border-radius: var(--ad-pill); box-shadow: var(--ad-outline); }
     :host([noir]) :is(.chip.on, .nav[aria-current=true]) { background: var(--ad-selected); color: var(--ad-on-selected); box-shadow: none; }
+    .sort { display: flex; gap: 8px; margin: 0 0 14px; }
     .chip.on { background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
     .chip:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
     .sub-head { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; font-size: var(--ad-fs-s); font-weight: 600; opacity: var(--ad-o2); }
@@ -1333,12 +1338,25 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     `
   }
 
+  /** Spotify's order or A–Z, for the lists in a folder */
+  private sortChips(spotify: boolean) {
+    const pick = (az: boolean) => {
+      this.sortAz = az
+      try { localStorage.setItem(SORT_KEY, az ? 'az' : 'spotify') } catch { /* private window */ }
+    }
+    return html`<div class="sort" role="group" aria-label=${t(this.hass, 'mu.sort')}>
+      <button class="chip ${this.sortAz ? '' : 'on'}" aria-pressed=${!this.sortAz} @click=${() => pick(false)}>${t(this.hass, spotify ? 'mu.sort_source' : 'mu.sort_default')}</button>
+      <button class="chip ${this.sortAz ? 'on' : ''}" aria-pressed=${this.sortAz} @click=${() => pick(true)}><ha-icon icon="mdi:sort-alphabetical-ascending"></ha-icon>${t(this.hass, 'mu.sort_az')}</button>
+    </div>`
+  }
+
   private renderDetail() {
     const d = this.detail
     if (!d) return nothing
     const item = d.item
     const tracks = d.children?.filter(c => c.media_type === 'track') ?? []
-    const others = d.children?.filter(c => c.media_type !== 'track') ?? []
+    const listed = d.children?.filter(c => c.media_type !== 'track') ?? []
+    const others = this.sortAz ? [...listed].sort((a, b) => a.name.localeCompare(b.name, this.hass?.language, { sensitivity: 'base', numeric: true })) : listed
     const back = this.from === 'detail' ? 'home' : this.from
     return html`
       <button class="back" @click=${() => { this.view = back; this.detail = undefined }}><ha-icon icon="mdi:arrow-left"></ha-icon>${t(this.hass, `mu.${back}` as Key)}</button>
@@ -1360,6 +1378,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
       ${d.loading ? html`<div class="center"><span class="spinner"></span></div>`
         : d.failed ? html`<p class="hint">${t(this.hass, 'mu.open_failed')}</p>`
         : html`
+          ${others.length > 1 ? this.sortChips(isSpotifyItem(item)) : nothing}
           ${others.length ? html`<div class="tiles wrap" style="margin-bottom:24px">${others.map(i => this.tile(i))}</div>` : nothing}
           ${tracks.length ? html`<div class="rows">${tracks.map((i, n) => this.row(i, n + 1, ['playlist', 'album'].includes(item.media_type) || (item.media_type === 'folder' && isSpotifyItem(item)) ? item : undefined))}</div>` : nothing}
         `}

@@ -495,6 +495,19 @@ const deviceDefs: DeviceDef[] = [
       ['sensor.kuche_wandtablet_vs_next_timer', new Date(Date.now() + 420_000).toISOString(), { friendly_name: 'Wandtablet Next timer', device_class: 'timestamp' }],
     ],
   },
+  // A flashed Echo Dot as a voice satellite: its player, timer list, microphone and settings make one card
+  {
+    id: 'dev-echo', name: 'Echo Kinderzimmer', model: 'Echo Dot Gen 2', area: 'kinderzimmer', platform: 'esphome', entities: [
+      ['assist_satellite.echo_kinderzimmer_assist_satellit', 'listening', { friendly_name: 'Echo Kinderzimmer Assist-Satellit' }],
+      ['media_player.echo_kinderzimmer', 'playing', { friendly_name: 'Echo Kinderzimmer', media_title: 'Hey Jude', media_artist: 'The Beatles', volume_level: 0.4, supported_features: 16389 }],
+      ['timer_list.echo_kinderzimmer_timer', '0', { friendly_name: 'Echo Kinderzimmer Timer', supported_features: 63 }],
+      ['binary_sensor.echo_kinderzimmer_microphone_muted', 'off', { friendly_name: 'Echo Kinderzimmer Microphone Muted' }],
+      ['sensor.echo_kinderzimmer_ambient_light', '42', { friendly_name: 'Echo Kinderzimmer Ambient Light', device_class: 'illuminance', unit_of_measurement: 'lx' }],
+      ['select.echo_kinderzimmer_assistent', 'Home Assistant', { friendly_name: 'Echo Kinderzimmer Assistent', options: ['Home Assistant', 'Bevorzugt'] }],
+      ['select.echo_kinderzimmer_aktivierungswort', 'Okay Nabu', { friendly_name: 'Echo Kinderzimmer Aktivierungswort', options: ['Okay Nabu', 'Hey Jarvis', 'Alexa'] }],
+      ['select.echo_kinderzimmer_sprechpausen_erkennung', 'Standard', { friendly_name: 'Echo Kinderzimmer Sprechpausen-Erkennung', options: ['Entspannt', 'Standard', 'Aggressiv'] }],
+    ],
+  },
   // A coffee machine and a robot vacuum: many settings each, so each becomes one device card on its room page
   {
     id: 'dev-kaffee', name: 'Kaffeemaschine', model: 'EQ.700', area: 'kuche', platform: 'home_connect', entities: [
@@ -839,6 +852,7 @@ export function createHass(dark: boolean, options: { presetSchedule?: boolean } 
       entities[entity_id] = { entity_id, device_id: d.id, platform: platform ?? d.platform, labels: [], ...(translationKey ? { translation_key: translationKey } : {}) }
     }
   }
+  for (const id of ['select.echo_kinderzimmer_assistent', 'select.echo_kinderzimmer_aktivierungswort', 'select.echo_kinderzimmer_sprechpausen_erkennung']) entities[id]!.entity_category = 'config'
   // Mia's school has no WebUntis: her timetable is a calendar typed in by hand, in the children's room
   states['calendar.stundenplan_mia'] = { ...calendarState('calendar.stundenplan_mia', 'Stundenplan Mia'), last_changed: new Date(Date.now() - 20 * 60_000).toISOString() }
   entities['calendar.stundenplan_mia'] = { entity_id: 'calendar.stundenplan_mia', area_id: 'kinderzimmer', labels: [] }

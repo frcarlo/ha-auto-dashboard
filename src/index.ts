@@ -31,6 +31,7 @@ import { AdMaintenanceList } from './cards/maintenance-list'
 import { AdPrinters } from './cards/printers'
 import { AdSystem } from './cards/system'
 import { AdAppliance } from './cards/appliance'
+import { AdSatellite } from './cards/satellite'
 import { AdDevice } from './cards/device'
 import { AdArrange } from './cards/arrange'
 import { AdTv } from './cards/tv'
@@ -126,6 +127,7 @@ define('ad-printers', AdPrinters)
 define('ad-system', AdSystem)
 define('ad-appliance', AdAppliance)
 define('ad-device', AdDevice)
+define('ad-satellite', AdSatellite)
 define('ad-arrange', AdArrange)
 define('ad-tv', AdTv)
 define('ad-light-detail', AdLightDetail)

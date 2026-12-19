@@ -172,6 +172,8 @@ const DOMAIN_ICONS: Record<string, [string, string]> = {
   light: ['mdi:lightbulb', 'mdi:lightbulb-outline'],
   lock: ['mdi:lock', 'mdi:lock-open-variant-outline'],
   media_player: ['mdi:play-circle', 'mdi:pause-circle-outline'],
+  assist_satellite: ['mdi:microphone-message', 'mdi:microphone-message'],
+  timer_list: ['mdi:timer-outline', 'mdi:timer-outline'],
   person: ['mdi:account', 'mdi:account-outline'],
   remote: ['mdi:remote', 'mdi:remote-off'],
   scene: ['mdi:palette-outline', 'mdi:palette-outline'],
