@@ -79,15 +79,36 @@ const MEDIA = [
 
 const merged = new WeakMap<HassEntity, { native: HassEntity; entity: HassEntity }>()
 
+/** Music Assistant streams to the speaker from its own server: an http address that carries its queue */
+function streamsFromMa(native: HassEntity, ma: HassEntity) {
+  const content = String(native.attributes.media_content_id ?? '')
+  const queue = String(ma.attributes.active_queue ?? '')
+  return /^https?:\/\//.test(content) && (!queue || content.includes(queue))
+}
+
+/**
+ * The speaker's own player when it, not Music Assistant, says what is heard: Music Assistant's player is gone,
+ * or the speaker plays something Music Assistant did not start (Spotify Connect from a phone, the Sonos app,
+ * a cast) while Music Assistant still shows its own last track.
+ */
+export function speakerInCharge(hass: HomeAssistant, entity: HassEntity): HassEntity | undefined {
+  const twin = nativeTwin(hass, entity.entity_id)
+  const native = twin ? hass.states[twin] : undefined
+  if (!native || native.state === 'unavailable') return undefined
+  if (entity.state === 'unavailable') return native
+  if (!ON.includes(native.state) || !native.attributes.media_title) return undefined
+  if (!ON.includes(entity.state) || !entity.attributes.media_title) return native
+  if (streamsFromMa(native, entity)) return undefined
+  return native.attributes.media_title !== entity.attributes.media_title || native.state !== entity.state ? native : undefined
+}
+
 /**
  * Music Assistant's player as it should show: with what the speaker plays when only its own player knows it.
  * The same object comes back while neither changes, so cards re-render only when one does.
  */
 export function withTwin(hass: HomeAssistant, entity: HassEntity): HassEntity {
-  const twin = nativeTwin(hass, entity.entity_id)
-  const native = twin ? hass.states[twin] : undefined
-  if (!native || !ON.includes(native.state) || !native.attributes.media_title) return entity
-  if (ON.includes(entity.state) && entity.attributes.media_title) return entity
+  const native = speakerInCharge(hass, entity)
+  if (!native) return entity
   const cached = merged.get(entity)
   if (cached?.native === native) return cached.entity
   const attributes = { ...entity.attributes }

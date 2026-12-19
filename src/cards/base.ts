@@ -7,7 +7,9 @@ import { applyPalette, cardPalette } from '../styles/palette'
 import { usePaperFont } from '../styles/paper'
 import { useNoirFont } from '../styles/noir'
 import { hasFailed, isWaiting, settle, subscribe, track } from '../pending'
-import { nativeTwin, withTwin } from '../twins'
+import { nativeTwin, speakerInCharge, withTwin } from '../twins'
+
+const TRANSPORT = ['media_play', 'media_pause', 'media_play_pause', 'media_stop', 'media_next_track', 'media_previous_track', 'media_seek', 'volume_set', 'volume_mute', 'shuffle_set', 'repeat_set']
 
 export interface BaseConfig extends CardLook {
   type: string
@@ -113,6 +115,12 @@ export abstract class BaseCard<C extends BaseConfig = BaseConfig> extends LitEle
   protected call(domain: string, service: string, entityId: string | string[], data: Record<string, unknown> = {}) {
     const ids = [entityId].flat()
     if (!this.hass || ids.some(id => !this.canControl(id))) return
+    // What a phone plays on a speaker (Spotify Connect, the Sonos app) only the speaker's own player can pause or skip
+    if (domain === 'media_player' && TRANSPORT.includes(service)) {
+      const hass = this.hass
+      entityId = ids.map(id => (hass.states[id] ? speakerInCharge(hass, hass.states[id]!)?.entity_id : undefined) ?? id)
+      if (entityId.length === 1) entityId = entityId[0]!
+    }
     const result = this.hass.callService(domain, service, data, { entity_id: entityId })
     track(this.hass, domain, service, ids, data, result)
     return result

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { allEntities, areaEntities } from '../src/model'
-import { maTwin, nativeTwin, speakerTwins, withTwin } from '../src/twins'
+import { maTwin, nativeTwin, speakerInCharge, speakerTwins, withTwin } from '../src/twins'
 import type { HomeAssistant } from '../src/types'
 
 type Spec = { state: string; attributes?: Record<string, unknown>; device: string; platform: string; labels?: string[] }
@@ -79,7 +79,49 @@ describe('speaker twins', () => {
   })
 
   it('keeps Music Assistant\'s own title when it plays itself', () => {
-    const own = hassWith({ ...states, 'media_player.zimmer_jonathan': { ...states['media_player.zimmer_jonathan']!, attributes: { mass_player_type: 'player', media_title: 'Teardrop' } } }, devices)
+    // The speaker then plays Music Assistant's stream, whatever title it reads from it
+    const own = hassWith({
+      ...states,
+      'media_player.zimmer_jonathan': { ...states['media_player.zimmer_jonathan']!, attributes: { mass_player_type: 'player', active_queue: 'RINCON_000E5877075E01400', media_title: 'Teardrop' } },
+      'media_player.lautsprecher': { ...states['media_player.lautsprecher']!, attributes: { ...story, media_content_id: 'http://ma:8097/flow/s/RINCON_000E5877075E01400/1.flac' } },
+    }, devices)
     expect(withTwin(own, own.states['media_player.zimmer_jonathan']!).attributes.media_title).toBe('Teardrop')
+  })
+
+  describe('when a phone plays on the speaker', () => {
+    const ma = { mass_player_type: 'player', active_queue: 'RINCON_000E5877075E01400', media_title: 'Blue Christmas', media_artist: 'Michael Bublé', app_id: 'music_assistant' }
+    const phone = { media_title: 'Song vom Handy', media_artist: 'Jemand', source: 'Spotify Connect', media_content_id: 'x-sonos-vli:RINCON_000E5877075E01400:2,spotify:abc' }
+    const with2 = (maSpec: Partial<Spec>, nativeSpec: Partial<Spec>) => hassWith({
+      ...states,
+      'media_player.zimmer_jonathan': { ...states['media_player.zimmer_jonathan']!, ...maSpec },
+      'media_player.lautsprecher': { ...states['media_player.lautsprecher']!, ...nativeSpec },
+    }, devices)
+
+    it('shows what the speaker plays, not Music Assistant\'s stale last track', () => {
+      const h = with2({ state: 'playing', attributes: ma }, { state: 'playing', attributes: phone })
+      const shown = withTwin(h, h.states['media_player.zimmer_jonathan']!)
+      expect(shown.attributes).toMatchObject({ media_title: 'Song vom Handy', media_artist: 'Jemand', mass_player_type: 'player' })
+      expect(shown.attributes.app_id).toBeUndefined()
+      expect(speakerInCharge(h, h.states['media_player.zimmer_jonathan']!)?.entity_id).toBe('media_player.lautsprecher')
+    })
+
+    it('shows the speaker paused when Music Assistant still says playing', () => {
+      const h = with2({ state: 'playing', attributes: ma }, { state: 'paused', attributes: phone })
+      expect(withTwin(h, h.states['media_player.zimmer_jonathan']!).state).toBe('paused')
+    })
+
+    it('keeps Music Assistant when the speaker plays its stream', () => {
+      const stream = { media_title: 'Blue Christmas', media_content_id: 'http://192.168.1.2:8097/single/x/RINCON_000E5877075E01400/1/RINCON_000E5877075E01400.wav' }
+      const h = with2({ state: 'playing', attributes: ma }, { state: 'playing', attributes: stream })
+      expect(withTwin(h, h.states['media_player.zimmer_jonathan']!)).toBe(h.states['media_player.zimmer_jonathan'])
+      expect(speakerInCharge(h, h.states['media_player.zimmer_jonathan']!)).toBeUndefined()
+    })
+
+    it('keeps the speaker in the list while Music Assistant\'s player is unavailable', () => {
+      const h = with2({ state: 'unavailable', attributes: { mass_player_type: 'player' } }, { state: 'playing', attributes: phone })
+      const shown = withTwin(h, h.states['media_player.zimmer_jonathan']!)
+      expect(shown.state).toBe('playing')
+      expect(shown.attributes.media_title).toBe('Song vom Handy')
+    })
   })
 })

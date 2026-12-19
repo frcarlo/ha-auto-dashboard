@@ -757,7 +757,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
   }
 
   private reachable(id: string) {
-    const s = this.hass?.states[id]?.state
+    // Music Assistant's player counts as reachable while the speaker's own player is
+    const s = this.state(id)?.state
     return !!s && s !== 'unavailable'
   }
 
@@ -767,8 +768,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     const solo = this.config?.solo
     if (solo) return this.soloPick && ids.includes(this.soloPick) && this.reachable(this.soloPick) ? this.soloPick : solo
     if (this.selected && ids.includes(this.selected) && this.reachable(this.selected)) return this.selected
-    const playing = this.players.find(p => this.hass?.states[p.entity]?.state === 'playing' && p.ma)
-      ?? this.players.find(p => this.hass?.states[p.entity]?.state === 'playing')
+    const playing = this.players.find(p => this.state(p.entity)?.state === 'playing' && p.ma)
+      ?? this.players.find(p => this.state(p.entity)?.state === 'playing')
     return playing?.entity ?? this.maPlayers.find(p => this.reachable(p.entity))?.entity ?? this.players.find(p => this.reachable(p.entity))?.entity
   }
 
@@ -1361,7 +1362,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     const members = groupMembers(this.player)
     const partners = this.partners
     const card = (p: MusicPlayer) => {
-      const e = this.hass!.states[p.entity]
+      const e = this.state(p.entity)
       const off = !this.reachable(p.entity)
       const playing = e?.state === 'playing'
       const a = e?.attributes ?? {}
