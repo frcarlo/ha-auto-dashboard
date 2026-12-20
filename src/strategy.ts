@@ -14,6 +14,7 @@ import { occupancyRooms } from './occupancy'
 import { weatherEntity, weatherSensors } from './weather'
 import { applianceEntities, doublePower, findAppliances, findTvs } from './appliances'
 import { findSatellites } from './satellites'
+import { findAreaPresence } from './area-presence'
 import { deviceSettings, findDeviceCards } from './devices'
 import { findCameras } from './cameras'
 import { findSchools, schoolIds, type School } from './school'
@@ -163,6 +164,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const tvs = findTvs(hass, hide, areaIds)
   // Voice satellites: their player, timers and settings as one card in their room
   const satellites = findSatellites(hass, hide, areaIds)
+  // Area Occupancy Detection: status, probability, activity and threshold as one card in their room
+  const presences = findAreaPresence(hass, hide, areaIds)
   // Pupils with a WebUntis timetable: a card on Home and in their room, their many sensors in it instead of as tiles
   const schools = findSchools(hass, hide, areaIds)
   // An appliance's switches and buttons (intensive zone, half load, pause) go into the window its card opens
@@ -181,6 +184,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     ...[...sockets.values()].flatMap(s => s.readings),
     ...tvs.flatMap(tv => [tv.entity, ...(tv.remote ? [tv.remote] : []), ...tv.others]),
     ...satellites.flatMap(s => s.entities),
+    ...presences.flatMap(p => p.entities),
   ])
   // Devices another card shows already get no device card for their leftovers
   const claimedDevices = new Set([...claimed].map(id => hass.entities[id]?.device_id).filter((id): id is string => !!id))
@@ -495,6 +499,10 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         cards: [{ type: 'custom:ad-group-heading', title: t(hass, 'timetable'), entities: [], ...look }, schoolCard(s, true)],
       })),
       ...cameraInfos.filter(c => c.area === area.area_id).map((c): Section => ({ type: 'grid', cards: [cameraCard(hass.states[c.entity]!, area.name, c.name)] })),
+      ...presences.filter(p => p.area === area.area_id).map((presence): Section => ({
+        type: 'grid',
+        cards: [{ type: 'custom:ad-area-presence', presence, ...look }],
+      })),
       ...(satellites.some(s => s.area === area.area_id) ? [{
         type: 'grid' as const,
         cards: [

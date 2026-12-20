@@ -879,6 +879,18 @@ export function createHass(dark: boolean, options: { presetSchedule?: boolean } 
     entities[`schedule.${item.id}`] = { entity_id: `schedule.${item.id}`, area_id: SCHEDULE_AREAS[item.id] ?? null, labels: [] }
   }
   if (options.presetSchedule) addPresetSchedule(states, entities)
+  // Area Occupancy Detection in the living room: occupied, watching TV
+  devices['dev-aod-wohnzimmer'] = { id: 'dev-aod-wohnzimmer', name: 'Belegung', model: 'Area Occupancy Detector', area_id: 'wohnzimmer' }
+  const aod = (entity_id: string, state: string, attributes: Record<string, unknown>, translation_key: string, entity_category?: string) => {
+    states[entity_id] = { entity_id, state, attributes }
+    entities[entity_id] = { entity_id, platform: 'area_occupancy', translation_key, device_id: 'dev-aod-wohnzimmer', labels: [], ...(entity_category ? { entity_category } : {}) }
+  }
+  aod('binary_sensor.wohnzimmer_belegung', 'on', { friendly_name: 'Belegung Belegungsstatus', device_class: 'occupancy' }, 'occupancy_status')
+  aod('sensor.wohnzimmer_belegungswahrscheinlichkeit', '72.4', { friendly_name: 'Belegung Belegungswahrscheinlichkeit', unit_of_measurement: '%' }, 'occupancy_probability')
+  aod('sensor.wohnzimmer_aktivitat', 'watching_tv', { friendly_name: 'Belegung Erkannte Aktivität', device_class: 'enum' }, 'detected_activity')
+  aod('number.wohnzimmer_schwellenwert', '50', { friendly_name: 'Belegung Belegungsschwellenwert', min: 1, max: 100, step: 1, unit_of_measurement: '%' }, 'threshold', 'config')
+  aod('sensor.wohnzimmer_hinweise', '5', { friendly_name: 'Belegung Hinweise' }, 'evidence', 'diagnostic')
+  aod('sensor.wohnzimmer_aktivitatskonfidenz', '48.3', { friendly_name: 'Belegung Aktivitätskonfidenz', unit_of_measurement: '%' }, 'activity_confidence', 'diagnostic')
   for (const e of extras) {
     states[e.entity_id] = e
     entities[e.entity_id] = { entity_id: e.entity_id, entity_category: e.entity_id.startsWith('sensor.') ? 'diagnostic' : null }
