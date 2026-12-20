@@ -209,9 +209,12 @@ export class AdSettings extends BaseCard<SettingsConfig> {
 
   private async save(reset = false) {
     const hass = this.hass!
-    const value = reset ? null : personalDiff(this.draft!, this.config!.base)
     this.busy = true
     try {
+      // "Arrange" on a room page saves its order beside these settings; the draft may hold an older one
+      // and has a reset of its own, so resetting these settings keeps it
+      const { room_order } = (await loadPersonal(hass, this.config!.dashboard)) ?? {}
+      const value = reset ? (room_order ? { room_order } : null) : personalDiff({ ...this.draft!, room_order }, this.config!.base)
       await savePersonal(hass, this.config!.dashboard, value)
       // The dashboard is built once per load, so it is built again with the new settings
       location.reload()

@@ -25,6 +25,7 @@ export class AdArrange extends LitElement {
     groups: { state: true },
     drag: { state: true },
     busy: { state: true },
+    error: { state: true },
     custom: { state: true },
   }
 
@@ -34,6 +35,8 @@ export class AdArrange extends LitElement {
   groups: ArrangeGroups = []
   drag?: Drag
   busy = false
+  /** Why the order could not be kept, shown above the buttons */
+  error = ''
   /** The user has an order of their own for this room, which "reset" removes */
   custom = false
 
@@ -78,6 +81,7 @@ export class AdArrange extends LitElement {
     :host([dragging]) .grip { cursor: grabbing; }
     footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid rgba(var(--ad-on-surface), 0.08); }
     footer .fill { flex: 1; }
+    .error { margin: 0; padding: 8px 20px; font-size: var(--ad-fs-s); color: rgb(var(--ad-error)); }
     .btn-text {
       all: unset; cursor: pointer; padding: 9px 16px; border-radius: var(--ad-pill, 999px); font-size: var(--ad-fs-s); font-weight: 500;
       background: rgba(var(--ad-on-surface), 0.07);
@@ -184,17 +188,25 @@ export class AdArrange extends LitElement {
     const hass = this.hass!
     const { area, dashboard } = this.config!
     this.busy = true
+    this.error = ''
     try {
+      if (!hass.callWS) throw new Error('no websocket')
       const own = (await loadPersonal(hass, dashboard)) ?? {}
       const rooms = { ...(own.room_order ?? {}) }
+      const order = { group_order: this.groups.map(([key]) => key), order: this.groups.flatMap(([, ids]) => ids) }
       if (reset) delete rooms[area]
-      else rooms[area] = { group_order: this.groups.map(([key]) => key), order: this.groups.flatMap(([, ids]) => ids) }
+      else rooms[area] = order
       const next: PersonalSettings = { ...own, room_order: rooms }
       if (!Object.keys(rooms).length) delete next.room_order
       await savePersonal(hass, dashboard, Object.keys(next).length ? next : null)
+      // Read back: only an order HA really keeps is worth reloading for
+      const kept = (await loadPersonal(hass, dashboard))?.room_order?.[area]
+      if (reset ? kept : JSON.stringify(kept) !== JSON.stringify(order)) throw new Error('not kept')
       // The dashboard is built once per load, so it is built again with the new order
       location.reload()
-    } catch {
+    } catch (e) {
+      console.warn('auto-dashboard: arranging was not saved', e)
+      this.error = t(hass, 'arr.error', { error: (e as Error)?.message ?? String(e) })
       this.busy = false
     }
   }
@@ -234,6 +246,7 @@ export class AdArrange extends LitElement {
             </div>`)}</div>
           </section>`)}
         </div>
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         <footer>
           ${this.custom ? html`<button class="btn-text quiet" ?disabled=${this.busy} @click=${() => this.save(true)}>${t(hass, 'arr.reset')}</button>` : nothing}
           <span class="fill"></span>
