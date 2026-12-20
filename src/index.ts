@@ -1,4 +1,5 @@
 import { shouldRegenerate } from './regenerate'
+import { asViewStrategies, carriedView, VIEW_STRATEGY_TAG } from './view-strategy'
 import { generateDashboard } from './strategy'
 import { AdTile } from './cards/tile'
 import { AdRoomCard } from './cards/room-card'
@@ -86,7 +87,9 @@ const define = (name: string, ctor: CustomElementConstructor) => {
 // The strategy is registered first and synchronously: HA waits only a few seconds for it.
 define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, class extends HTMLElement {
   static async generate(config: StrategyConfig, hass: HomeAssistant) {
-    return generateDashboard(config, hass)
+    const dashboard = await generateDashboard(config, hass)
+    // Each page carries itself, so HA rebuilding the dashboard on a reconnect leaves unchanged pages as they are
+    return { ...dashboard, views: asViewStrategies(dashboard.views as Record<string, unknown>[]) }
   }
 
   // Built anew only when something the dashboard is made of changed, not on every new firmware or timestamp
@@ -97,6 +100,15 @@ define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, class extends HTMLElement {
   // HA opens this in edit mode; only admins can edit dashboards
   static async getConfigElement() {
     return document.createElement('ad-strategy-editor')
+  }
+})
+
+// The page each view strategy carries (view-strategy.ts). It changes only with the dashboard, which HA regenerates
+// itself, so registry changes don't regenerate the page on their own
+define(VIEW_STRATEGY_TAG, class extends HTMLElement {
+  static registryDependencies = []
+  static async generate(config: { view?: Record<string, unknown> }) {
+    return carriedView(config)
   }
 })
 
