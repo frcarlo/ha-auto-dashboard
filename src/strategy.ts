@@ -17,6 +17,7 @@ import { findSatellites } from './satellites'
 import { deviceSettings, findDeviceCards } from './devices'
 import { findCameras } from './cameras'
 import { findSchools, schoolIds, type School } from './school'
+import { announceSettings } from './announce'
 import { co2Sensors, findEventSources, humiditySensors, windowContacts, windowHeatRooms } from './events'
 import { resolvePopups } from './popups'
 import type { MoreInfoSettings } from './more-info'
@@ -423,6 +424,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
     ...(night ? {} : { night: false }),
     ...(leaveHome ? { leave: true } : {}),
   } : undefined
+  const announce = config.hide_domains?.includes('media_player') ? undefined : announceSettings(hass, config.announce, hide)
   const nav = fullWidth([{
     type: 'custom:ad-nav-bar', items: navItems.filter(i => !ownHidden.has(i.path)), position, ...(config.ha_colors === false ? { ha_colors: false } : {}),
     ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), more_info: moreInfo,
@@ -565,6 +567,8 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
             ...(goodNight ? { good_night: goodNight } : {}), ...look,
           }] : []),
         ], { align: 'center' }),
+        // Announcements on the speakers picked, when there is a voice and something to speak on
+        ...(announce ? [{ type: 'custom:ad-announce', announce, ...look }] : []),
         // Each shows only while its appliance runs, waits to be emptied or needs someone
         ...appliances.map(a => applianceCard(a, true)),
         // The children's school day side by side: what's on now, or when school starts next time

@@ -638,6 +638,8 @@ const extras: HassEntity[] = [
   { entity_id: 'person.frank', state: 'home', last_changed: new Date(Date.now() - 3600000).toISOString(), attributes: { friendly_name: 'Frank Carlo', source: 'device_tracker.pixel_8',
     entity_picture: still('#94a3b8', '#475569', '<circle cx="320" cy="145" r="85" fill="#fed7aa"/><circle cx="320" cy="398" r="154" fill="#1e293b"/>'), device_trackers: ['device_tracker.pixel_8', 'device_tracker.iphone_15', 'device_tracker.pixel_watch_4'] } },
   { entity_id: 'person.leni', state: 'not_home', attributes: { friendly_name: 'Leni', device_trackers: ['device_tracker.galaxy_a35'] } },
+  // A voice for announcements
+  { entity_id: 'tts.openai_tts', state: 'unknown', attributes: { friendly_name: 'OpenAI TTS' } },
   { entity_id: 'alarm_control_panel.haus', state: 'armed_home', attributes: { friendly_name: 'Alarmanlage', supported_features: 55, code_format: 'number' } },
   {
     entity_id: 'weather.home', state: 'partlycloudy', attributes: {

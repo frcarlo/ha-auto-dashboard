@@ -1,5 +1,6 @@
 // Config editor HA shows for this strategy in edit mode (pencil → "Edit dashboard").
 // Only admins can edit dashboards, so only admins reach it. Uses HA's theme variables to fit the dialog.
+import type { AnnounceConfig } from './announce'
 import { accentPicker } from './cards/look-preview'
 import { cardList } from './card-list'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
@@ -144,6 +145,7 @@ export class AdStrategyEditor extends LitElement {
     }
     select option { color: #111; }
     textarea { min-height: 72px; resize: vertical; font-family: var(--code-font-family, monospace); font-size: 12px; }
+    textarea.plain { font-family: inherit; font-size: 14px; }
     .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ad-line); border-radius: 10px; overflow: hidden; align-self: flex-start; }
     .seg button { all: unset; cursor: pointer; padding: 7px 14px; font-size: 13px; }
     .seg button + button { border-left: 1px solid var(--ad-line); }
@@ -611,6 +613,13 @@ export class AdStrategyEditor extends LitElement {
     this.l('ed.mi_hint'))
   }
 
+  /** The announcement settings with one value changed; an empty object goes, as it means the defaults */
+  private announce(change: Partial<AnnounceConfig>) {
+    const current = this.config?.announce || {}
+    const next = Object.fromEntries(Object.entries({ ...current, ...change }).filter(([, v]) => v !== undefined && v !== ''))
+    return Object.keys(next).length ? next as AnnounceConfig : undefined
+  }
+
   /** Without a label when the block's heading already says it */
   /** The good-night settings with one value changed; an empty object goes, as it means the defaults */
   private night(change: Record<string, string | undefined>) {
@@ -789,6 +798,18 @@ export class AdStrategyEditor extends LitElement {
             ${this.field(this.l('ed.night_mode'), html`<div class="seg" role="group">${(['auto', 'armed_night', 'armed_home'] as const).map(m => html`
               <button aria-pressed=${((c.good_night || undefined)?.alarm_mode ?? 'auto') === m}
                 @click=${() => this.change({ good_night: this.night({ alarm_mode: m === 'auto' ? undefined : m }) })}>${this.l(m === 'auto' ? 'ed.night_mode_auto' : `night.mode_${m}`)}</button>`)}</div>`)}`}`)}
+        ${c.hide_domains?.includes('media_player') ? nothing : this.section('mdi:bullhorn-outline', this.l('an.title'), html`
+          ${this.toggle(this.l('ed.announce_on'), c.announce !== false, on => this.change({ announce: on ? undefined : false }))}
+          ${c.announce === false ? nothing : html`
+            ${this.field(this.l('ed.announce_tts'), this.singleEntityPicker((c.announce || undefined)?.tts, 'tts',
+              tts => this.change({ announce: this.announce({ tts }) })), this.l('ed.announce_tts_hint'))}
+            ${this.field(this.l('ed.announce_speakers'), this.entityPicker((c.announce || undefined)?.speakers, ['media_player'],
+              speakers => this.change({ announce: this.announce({ speakers: speakers.length ? speakers : undefined }) })), this.l('ed.announce_speakers_hint'))}
+            ${this.field(this.l('ed.announce_presets'), html`<textarea class="plain" .value=${((c.announce || undefined)?.presets ?? []).join('\n')}
+              @change=${(e: Event) => {
+                const presets = (e.target as HTMLTextAreaElement).value.split('\n').map(p => p.trim()).filter(Boolean)
+                this.change({ announce: this.announce({ presets: presets.length ? presets : undefined }) })
+              }}></textarea>`, this.l('ed.announce_presets_hint'))}`}`)}
         ${c.hide_domains?.includes('weather') ? nothing : this.section('mdi:weather-partly-cloudy', this.l('ed.weather'), html`
           ${this.field(this.l('ed.weather_entity'), this.singleEntityPicker(c.weather_entity, 'weather', weather_entity => this.change({ weather_entity })), this.l('ed.weather_hint'))}
           ${this.field(this.l('ed.sensors'), html`<div class="sensors">${WEATHER_SENSORS.map(([key, classes]) => html`

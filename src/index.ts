@@ -57,6 +57,7 @@ import { AdCameras } from './cards/cameras'
 import { AdMusic } from './cards/music'
 import { AdPopup } from './cards/popup'
 import { AdSchool } from './cards/school'
+import { AdAnnounce } from './cards/announce'
 import { AdStrategyEditor } from './editor'
 import { AdRoomSettings } from './editor-rooms'
 import type { HomeAssistant, StrategyConfig } from './types'
@@ -156,6 +157,7 @@ define('ad-music', AdMusic)
 define('ad-pop-player', AdPopPlayer)
 define('ad-popup', AdPopup)
 define('ad-school', AdSchool)
+define('ad-announce', AdAnnounce)
 define('ad-strategy-editor', AdStrategyEditor)
 define('ad-room-settings', AdRoomSettings)
 

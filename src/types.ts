@@ -1,4 +1,5 @@
 // Minimal Home Assistant types, only what this dashboard reads.
+import type { AnnounceConfig } from './announce'
 import type { MoreInfoRules } from './more-info'
 
 export interface HassEntity {
@@ -331,6 +332,11 @@ export interface StrategyConfig extends Look {
   calendar_people?: Record<string, string[]>
   /** false: no school cards (WebUntis) on Home; the pupils' rooms keep theirs */
   school_home?: boolean
+  /**
+   * The announcement card on Home: a text read out on the speakers picked. Its voice (a tts entity), the speakers
+   * (unset = Music Assistant's players), a volume and fixed texts; false removes it
+   */
+  announce?: false | AnnounceConfig
   /** false: no chips for cancelled and changed lessons on Home */
   school_chips?: boolean
   /** Status chips nobody sees, e.g. [unavailable]; per user under users */
