@@ -334,7 +334,7 @@ export interface StrategyConfig extends Look {
   school_home?: boolean
   /**
    * The announcement card on Home: a text read out on the speakers picked. Its voice (a tts entity), the speakers
-   * (unset = Music Assistant's players), a volume and fixed texts; false removes it
+   * (unset = Music Assistant's players), a volume and fixed texts. Off by default: {} shows it
    */
   announce?: false | AnnounceConfig
   /** false: no chips for cancelled and changed lessons on Home */

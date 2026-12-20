@@ -613,11 +613,11 @@ export class AdStrategyEditor extends LitElement {
     this.l('ed.mi_hint'))
   }
 
-  /** The announcement settings with one value changed; an empty object goes, as it means the defaults */
-  private announce(change: Partial<AnnounceConfig>) {
+  /** The announcement settings with one value changed */
+  private announce(change: Partial<AnnounceConfig>): AnnounceConfig {
     const current = this.config?.announce || {}
-    const next = Object.fromEntries(Object.entries({ ...current, ...change }).filter(([, v]) => v !== undefined && v !== ''))
-    return Object.keys(next).length ? next as AnnounceConfig : undefined
+    // An empty object still means "on, with the defaults"
+    return Object.fromEntries(Object.entries({ ...current, ...change }).filter(([, v]) => v !== undefined && v !== '')) as AnnounceConfig
   }
 
   /** Without a label when the block's heading already says it */
@@ -799,8 +799,8 @@ export class AdStrategyEditor extends LitElement {
               <button aria-pressed=${((c.good_night || undefined)?.alarm_mode ?? 'auto') === m}
                 @click=${() => this.change({ good_night: this.night({ alarm_mode: m === 'auto' ? undefined : m }) })}>${this.l(m === 'auto' ? 'ed.night_mode_auto' : `night.mode_${m}`)}</button>`)}</div>`)}`}`)}
         ${c.hide_domains?.includes('media_player') ? nothing : this.section('mdi:bullhorn-outline', this.l('an.title'), html`
-          ${this.toggle(this.l('ed.announce_on'), c.announce !== false, on => this.change({ announce: on ? undefined : false }))}
-          ${c.announce === false ? nothing : html`
+          ${this.toggle(this.l('ed.announce_on'), !!c.announce, on => this.change({ announce: on ? {} : undefined }))}
+          ${!c.announce ? nothing : html`
             ${this.field(this.l('ed.announce_tts'), this.singleEntityPicker((c.announce || undefined)?.tts, 'tts',
               tts => this.change({ announce: this.announce({ tts }) })), this.l('ed.announce_tts_hint'))}
             ${this.field(this.l('ed.announce_speakers'), this.entityPicker((c.announce || undefined)?.speakers, ['media_player'],
