@@ -5,7 +5,7 @@
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
-import { announceCalls, byRoom, floorsOf, type AnnounceSettings, type AnnounceSpeaker } from '../announce'
+import { announceCalls, byRoom, floorsOf, languageName, translateMessage, translationOf, type AnnounceSettings, type AnnounceSpeaker } from '../announce'
 import { isUnavailable } from '../presentation'
 import { noirRange } from '../styles/noir'
 import { tokens } from '../styles/tokens'
@@ -21,6 +21,8 @@ export const ANNOUNCE_PICKED_EVENT = 'ad-announce-picked'
 const STORE = 'ad-announce-speakers'
 /** "Sent" stays this long before the window closes */
 const SENT_FOR = 1_200
+/** Longer when it was translated, to read what was said */
+const SENT_TRANSLATED_FOR = 4_000
 
 /** The speakers picked last, as kept in this browser */
 export function pickedSpeakers(): string[] {
@@ -32,17 +34,22 @@ export function pickedSpeakers(): string[] {
   }
 }
 
-type Status = 'idle' | 'sending' | 'sent' | 'failed'
+type Status = 'idle' | 'translating' | 'sending' | 'sent' | 'failed'
 
 export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
   static properties = {
     ...BaseCard.properties, shown: { state: true }, text: { state: true }, picked: { state: true }, volume: { state: true }, status: { state: true },
+    language: { state: true }, translated: { state: true },
   }
   shown = false
   text = ''
   picked = new Set<string>()
   volume?: number
   status: Status = 'idle'
+  /** The language it is read out in; '' = as typed */
+  language = ''
+  /** What was read out, when it was translated */
+  translated?: string
   private statusTimer?: number
 
   private onOpen = () => this.open()
@@ -104,6 +111,8 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
     .volume ha-icon { --mdc-icon-size: 18px; opacity: var(--ad-o2); flex: none; }
     .volume input { flex: 1; min-width: 0; accent-color: rgb(var(--ad-primary)); }
     .volume .value { min-width: 44px; text-align: right; font-size: var(--ad-fs-s); font-variant-numeric: tabular-nums; opacity: var(--ad-o2); }
+    .said { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: var(--ad-fs-m); font-style: italic; }
+    .said ha-icon { --mdc-icon-size: 18px; color: rgb(var(--ad-primary)); flex: none; margin-top: 1px; }
     .none { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
   `]
 
@@ -133,6 +142,9 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
     // The speakers picked last time, those still offered
     this.picked = new Set(pickedSpeakers().filter(id => this.config!.announce.speakers.some(s => s.entity === id)))
     this.status = 'idle'
+    // Each announcement starts in the language it is typed in, so a Spanish one is never sent by mistake
+    this.language = ''
+    this.translated = undefined
     this.shown = true
     // Straight to typing
     void this.updateComplete.then(() => this.renderRoot.querySelector('textarea')?.focus())
@@ -167,15 +179,24 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
   private async send() {
     const a = this.config!.announce
     const speakers = a.speakers.filter(s => this.picked.has(s.entity) && this.usable(s))
-    const calls = announceCalls(speakers, this.text, a.tts, speakers.some(s => s.ma) ? this.volume : undefined)
-    if (!calls.length || this.status === 'sending') return
-    this.status = 'sending'
+    const volume = speakers.some(s => s.ma) ? this.volume : undefined
+    if (!announceCalls(speakers, this.text, a.tts, volume).length || this.status === 'translating' || this.status === 'sending') return
     window.clearTimeout(this.statusTimer)
+    this.translated = undefined
     try {
-      await Promise.all(calls.map(c => this.hass!.callService(c.domain, c.service, c.data, c.target)))
+      let message = this.text
+      if (this.language && a.ai_task && this.hass!.callWS) {
+        this.status = 'translating'
+        const translated = translationOf(await this.hass!.callWS(translateMessage(message, this.language, a.ai_task)))
+        if (!translated) throw new Error('no translation')
+        message = translated
+      }
+      this.status = 'sending'
+      await Promise.all(announceCalls(speakers, message, a.tts, volume).map(c => this.hass!.callService(c.domain, c.service, c.data, c.target)))
       this.status = 'sent'
       this.text = ''
-      this.statusTimer = window.setTimeout(() => this.close(), SENT_FOR)
+      if (this.language) this.translated = message
+      this.statusTimer = window.setTimeout(() => this.close(), this.translated ? SENT_TRANSLATED_FOR : SENT_FOR)
     } catch (err) {
       console.warn('auto-dashboard: announcement failed', err)
       this.status = 'failed'
@@ -197,9 +218,11 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
     const chosen = usable.filter(s => this.picked.has(s.entity))
     const all = usable.length > 0 && chosen.length === usable.length
     const presets = a.presets ?? [t(hass, 'an.preset_food'), t(hass, 'an.preset_down'), t(hass, 'an.preset_bed')]
-    const canSend = !!this.text.trim() && chosen.length > 0 && this.status !== 'sending'
+    const busy = this.status === 'translating' || this.status === 'sending'
+    const canSend = !!this.text.trim() && chosen.length > 0 && !busy
+    const languages = a.languages ?? []
     const sub = chosen.length ? t(hass, chosen.length === 1 ? 'an.to_one' : 'an.to_n', { n: chosen.length }) : t(hass, 'an.pick')
-    const label = this.status === 'sending' ? t(hass, 'an.sending') : this.status === 'sent' ? t(hass, 'an.sent')
+    const label = this.status === 'translating' ? t(hass, 'an.translating') : this.status === 'sending' ? t(hass, 'an.sending') : this.status === 'sent' ? t(hass, 'an.sent')
       : this.status === 'failed' ? t(hass, 'an.failed') : t(hass, 'an.send')
     const icon = this.status === 'sent' ? 'mdi:check' : this.status === 'failed' ? 'mdi:alert-circle-outline' : 'mdi:send'
     const withMa = chosen.some(s => s.ma)
@@ -218,6 +241,11 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
             <ha-icon icon=${icon}></ha-icon>${label}</button>
         </div>
         <div class="body">
+          ${this.translated ? html`<p class="said"><ha-icon icon="mdi:translate"></ha-icon>${this.translated}</p>` : nothing}
+          ${languages.length ? html`<div class="row" role="group" aria-label=${t(hass, 'an.language')}>
+            ${this.chip(t(hass, 'an.as_typed'), !this.language, () => { this.language = '' }, 'mdi:translate-off')}
+            ${languages.map(l => this.chip(languageName(l, hass.language), this.language === l, () => { this.language = l }, this.language === l ? 'mdi:translate' : undefined))}
+          </div>` : nothing}
           <div class="row">${presets.map(p => html`<button class="chip preset" @click=${() => { this.text = p }}>${p}</button>`)}</div>
           ${usable.length ? html`
             <div class="row">

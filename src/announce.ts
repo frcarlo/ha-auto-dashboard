@@ -16,6 +16,10 @@ export interface AnnounceConfig {
   volume?: number
   /** Texts one tap fills in, e.g. "Essen ist fertig" */
   presets?: string[]
+  /** Languages the text can be read out in, translated first, as codes ("es", "en"); unset = a few common ones, [] = none */
+  languages?: string[]
+  /** The AI task entity that translates; unset = the first one HA has. Without one there is no translation */
+  ai_task?: string
 }
 
 export interface AnnounceSpeaker {
@@ -33,7 +37,13 @@ export interface AnnounceSettings {
   speakers: AnnounceSpeaker[]
   volume?: number
   presets?: string[]
+  /** Languages offered besides the text's own, and the AI task entity that translates into them */
+  languages?: string[]
+  ai_task?: string
 }
+
+/** Offered when the dashboard names none */
+export const DEFAULT_LANGUAGES = ['en', 'es', 'it', 'fr']
 
 /** What one announcement asks of HA */
 export interface AnnounceCall {
@@ -111,5 +121,41 @@ export function announceSettings(hass: HomeAssistant, config: AnnounceConfig | b
   const speakers = announceSpeakers(hass, own, hide)
   if (!tts || !speakers.length) return undefined
   const presets = (own.presets ?? []).map(p => p.trim()).filter(Boolean)
-  return { tts, speakers, ...(own.volume ? { volume: own.volume } : {}), ...(presets.length ? { presets } : {}) }
+  const aiTask = own.ai_task && hass.states[own.ai_task] ? own.ai_task
+    : Object.keys(hass.states).filter(id => domainOf(id) === 'ai_task').sort()[0]
+  const languages = aiTask ? [...new Set((own.languages ?? DEFAULT_LANGUAGES).map(l => l.trim().toLowerCase()).filter(Boolean))] : []
+  return {
+    tts, speakers, ...(own.volume ? { volume: own.volume } : {}), ...(presets.length ? { presets } : {}),
+    ...(aiTask && languages.length ? { languages, ai_task: aiTask } : {}),
+  }
+}
+
+/** A language's name in the user's language, e.g. "es" → "Spanisch" */
+export function languageName(code: string, uiLanguage = 'en'): string {
+  try {
+    const name = new Intl.DisplayNames([uiLanguage], { type: 'language' }).of(code)
+    return name ? name.charAt(0).toLocaleUpperCase(uiLanguage) + name.slice(1) : code
+  } catch {
+    return code
+  }
+}
+
+/** The websocket message asking the AI task to translate the text, nothing else, for reading out */
+export function translateMessage(text: string, language: string, aiTask: string) {
+  return {
+    type: 'call_service', domain: 'ai_task', service: 'generate_data', return_response: true,
+    service_data: {
+      task_name: 'Announcement translation', entity_id: aiTask,
+      instructions: `Translate the following announcement into ${languageName(language, 'en')} (${language}). `
+        + 'It will be read out loud in a home, so keep it natural and spoken. Reply with the translation only, '
+        + `no quotes, no notes.\n\n${text.trim()}`,
+    },
+  }
+}
+
+/** The translation in the AI task's answer, or undefined when it has none */
+export function translationOf(result: unknown): string | undefined {
+  const data = (result as { response?: { data?: unknown } } | undefined)?.response?.data
+  const text = typeof data === 'string' ? data.trim().replace(/^["„“']+|["“”']+$/g, '').trim() : ''
+  return text || undefined
 }

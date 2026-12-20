@@ -160,6 +160,11 @@ hass.callApi = async <T,>(method: 'GET' | 'POST' | 'DELETE', path: string, body?
 }
 hass.callWS = async <T,>(msg: Record<string, unknown>) => {
   if (msg.type === 'config/entity_registry/get') return { config_entry_id: `entry-${msg.entity_id}` } as T
+  // The AI task translating an announcement
+  if (msg.type === 'call_service' && msg.domain === 'ai_task') {
+    await new Promise(r => setTimeout(r, 400))
+    return { response: { data: '¡La comida está lista!' } } as T
+  }
   return baseWS<T>(msg)
 }
 

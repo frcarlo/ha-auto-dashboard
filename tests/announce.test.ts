@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { announceCalls, announceSettings, announceSpeakers, byRoom, defaultTts, floorsOf } from '../src/announce'
+import { announceCalls, announceSettings, announceSpeakers, byRoom, defaultTts, floorsOf, languageName, translateMessage, translationOf } from '../src/announce'
 import type { HomeAssistant } from '../src/types'
 
 type Spec = { state?: string; attributes?: Record<string, unknown>; area?: string; platform?: string }
@@ -74,5 +74,28 @@ describe('announcements', () => {
     expect(announceSettings(hass, {})).toMatchObject({ tts: 'tts.openai_tts' })
     expect(announceSettings(hassWith({ 'media_player.kuche': { attributes: { mass_player_type: 'player' }, area: 'kuche' } }), {})).toBeUndefined()
     expect(announceSettings(hass, { tts: 'tts.missing', presets: [' ', 'Hallo'] })).toMatchObject({ tts: 'tts.openai_tts', presets: ['Hallo'] })
+  })
+
+  it('offers languages only with an AI task to translate', () => {
+    expect(announceSettings(hass, true)).not.toHaveProperty('languages')
+    const withAi = hassWith({
+      'media_player.kuche': { attributes: { mass_player_type: 'player' }, area: 'kuche', platform: 'music_assistant' },
+      'tts.openai_tts': {}, 'ai_task.openai_ai_task': {},
+    })
+    expect(announceSettings(withAi, true)).toMatchObject({ ai_task: 'ai_task.openai_ai_task', languages: ['en', 'es', 'it', 'fr'] })
+    expect(announceSettings(withAi, { languages: ['ES', ' tr ', 'es'] })).toMatchObject({ languages: ['es', 'tr'] })
+    expect(announceSettings(withAi, { languages: [] })).not.toHaveProperty('ai_task')
+  })
+
+  it('asks the AI task for the translation and reads it from the answer', () => {
+    const msg = translateMessage(' Essen ist fertig ', 'es', 'ai_task.openai_ai_task')
+    expect(msg).toMatchObject({ type: 'call_service', domain: 'ai_task', service: 'generate_data', return_response: true })
+    expect(msg.service_data.entity_id).toBe('ai_task.openai_ai_task')
+    expect(msg.service_data.instructions).toContain('Spanish')
+    expect(msg.service_data.instructions.endsWith('Essen ist fertig')).toBe(true)
+    expect(translationOf({ response: { data: ' "¡La comida está lista!" ' } })).toBe('¡La comida está lista!')
+    expect(translationOf({ response: { data: '' } })).toBeUndefined()
+    expect(translationOf(undefined)).toBeUndefined()
+    expect(languageName('es', 'de')).toBe('Spanisch')
   })
 })

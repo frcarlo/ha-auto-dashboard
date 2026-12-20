@@ -145,7 +145,7 @@ export class AdStrategyEditor extends LitElement {
     }
     select option { color: #111; }
     textarea { min-height: 72px; resize: vertical; font-family: var(--code-font-family, monospace); font-size: 12px; }
-    textarea.plain { font-family: inherit; font-size: 14px; }
+    textarea.plain, input.plain { font-family: inherit; font-size: 14px; }
     .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ad-line); border-radius: 10px; overflow: hidden; align-self: flex-start; }
     .seg button { all: unset; cursor: pointer; padding: 7px 14px; font-size: 13px; }
     .seg button + button { border-left: 1px solid var(--ad-line); }
@@ -809,7 +809,14 @@ export class AdStrategyEditor extends LitElement {
               @change=${(e: Event) => {
                 const presets = (e.target as HTMLTextAreaElement).value.split('\n').map(p => p.trim()).filter(Boolean)
                 this.change({ announce: this.announce({ presets: presets.length ? presets : undefined }) })
-              }}></textarea>`, this.l('ed.announce_presets_hint'))}`}`)}
+              }}></textarea>`, this.l('ed.announce_presets_hint'))}
+            ${this.field(this.l('ed.announce_languages'), html`<input type="text" class="plain" .value=${((typeof c.announce === 'object' ? c.announce : undefined)?.languages ?? []).join(', ')}
+              placeholder="en, es, it, fr" @change=${(e: Event) => {
+                const languages = (e.target as HTMLInputElement).value.split(/[,\s]+/).map(l => l.trim().toLowerCase()).filter(Boolean)
+                this.change({ announce: this.announce({ languages: languages.length ? languages : undefined }) })
+              }}>`, this.l('ed.announce_languages_hint'))}
+            ${this.field(this.l('ed.announce_ai_task'), this.singleEntityPicker((typeof c.announce === 'object' ? c.announce : undefined)?.ai_task, 'ai_task',
+              ai_task => this.change({ announce: this.announce({ ai_task }) })), this.l('ed.announce_ai_task_hint'))}`}`)}
         ${c.hide_domains?.includes('weather') ? nothing : this.section('mdi:weather-partly-cloudy', this.l('ed.weather'), html`
           ${this.field(this.l('ed.weather_entity'), this.singleEntityPicker(c.weather_entity, 'weather', weather_entity => this.change({ weather_entity })), this.l('ed.weather_hint'))}
           ${this.field(this.l('ed.sensors'), html`<div class="sensors">${WEATHER_SENSORS.map(([key, classes]) => html`

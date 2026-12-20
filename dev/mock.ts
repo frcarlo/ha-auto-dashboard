@@ -640,6 +640,7 @@ const extras: HassEntity[] = [
   { entity_id: 'person.leni', state: 'not_home', attributes: { friendly_name: 'Leni', device_trackers: ['device_tracker.galaxy_a35'] } },
   // A voice for announcements
   { entity_id: 'tts.openai_tts', state: 'unknown', attributes: { friendly_name: 'OpenAI TTS' } },
+  { entity_id: 'ai_task.openai_ai_task', state: 'unknown', attributes: { friendly_name: 'OpenAI AI Task' } },
   { entity_id: 'alarm_control_panel.haus', state: 'armed_home', attributes: { friendly_name: 'Alarmanlage', supported_features: 55, code_format: 'number' } },
   {
     entity_id: 'weather.home', state: 'partlycloudy', attributes: {
