@@ -11,11 +11,15 @@ import { scrollRow } from '../scroll-row'
 import { loadSceneTints, onTint, tintOf } from '../scene-colors'
 import { nightCheck, type CheckMode, type GoodNightSettings } from '../good-night'
 import { GOOD_NIGHT_EVENT } from './good-night'
+import { ANNOUNCE_EVENT, ANNOUNCE_PICKED_EVENT, pickedSpeakers } from './announce'
+import type { AnnounceSettings } from '../announce'
 
 interface ScenesConfig extends BaseConfig {
   entities: string[]
   /** The good-night check's and leaving home's buttons first in the row */
   good_night?: GoodNightSettings
+  /** The announcement button after them, opening its window */
+  announce?: AnnounceSettings
 }
 
 type Feedback = 'ok' | 'error'
@@ -66,8 +70,17 @@ export class AdScenes extends BaseCard<ScenesConfig> {
     return 1
   }
 
+  /** The announcement button tells how many speakers are picked, which the window changes */
+  private onPicked = () => this.requestUpdate()
+
+  connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener(ANNOUNCE_PICKED_EVENT, this.onPicked)
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback()
+    window.removeEventListener(ANNOUNCE_PICKED_EVENT, this.onPicked)
     window.clearTimeout(this.timer)
     window.clearTimeout(this.armTimer)
     this.armed = undefined
@@ -112,6 +125,17 @@ export class AdScenes extends BaseCard<ScenesConfig> {
         on ? t(this.hass, 'leave.short', { n: on }) : t(this.hass, 'night.all_set')) : nothing}`
   }
 
+  /** "Announcement" with the speakers picked last; a tap opens the window */
+  private announceButton(settings: AnnounceSettings) {
+    const offered = new Set(settings.speakers.map(s => s.entity))
+    const n = pickedSpeakers().filter(id => offered.has(id)).length
+    return html`<button @click=${() => window.dispatchEvent(new CustomEvent(ANNOUNCE_EVENT))}>
+      <span class="dot night"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
+      <span class="text"><span class="name">${t(this.hass, 'an.title')}</span>
+        <span class="sub">${n ? t(this.hass, n === 1 ? 'an.to_one' : 'an.to_n', { n }) : t(this.hass, 'an.pick')}</span></span>
+    </button>`
+  }
+
   protected updated() {
     // The colour each scene's lights get; HA only tells admins, the others keep the plain buttons
     if (this.hass && this.config) void loadSceneTints(this.hass, this.config.entities).then(changed => changed && this.requestUpdate())
@@ -152,6 +176,7 @@ export class AdScenes extends BaseCard<ScenesConfig> {
     const entities = this.config!.entities.map(id => this.hass!.states[id]).filter((e): e is HassEntity => !!e)
     return html`<div class="row" ${scrollRow()}>
       ${this.config!.good_night ? this.checkButtons(this.config!.good_night) : nothing}
+      ${this.config!.announce ? this.announceButton(this.config!.announce) : nothing}
       ${entities.map(entity => {
         const feedback = this.feedback[entity.entity_id]
         const icon = feedback === 'ok' ? 'mdi:check' : feedback === 'error' ? 'mdi:alert-circle-outline'

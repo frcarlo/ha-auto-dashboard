@@ -70,6 +70,7 @@ describe('announcements', () => {
   it('has no card unless asked for, or without a voice', () => {
     expect(announceSettings(hass, undefined)).toBeUndefined()
     expect(announceSettings(hass, false)).toBeUndefined()
+    expect(announceSettings(hass, true)).toMatchObject({ tts: 'tts.openai_tts' })
     expect(announceSettings(hass, {})).toMatchObject({ tts: 'tts.openai_tts' })
     expect(announceSettings(hassWith({ 'media_player.kuche': { attributes: { mass_player_type: 'player' }, area: 'kuche' } }), {})).toBeUndefined()
     expect(announceSettings(hass, { tts: 'tts.missing', presets: [' ', 'Hallo'] })).toMatchObject({ tts: 'tts.openai_tts', presets: ['Hallo'] })

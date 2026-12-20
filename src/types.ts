@@ -333,10 +333,11 @@ export interface StrategyConfig extends Look {
   /** false: no school cards (WebUntis) on Home; the pupils' rooms keep theirs */
   school_home?: boolean
   /**
-   * The announcement card on Home: a text read out on the speakers picked. Its voice (a tts entity), the speakers
-   * (unset = Music Assistant's players), a volume and fixed texts. Off by default: {} shows it
+   * Announcements: a button in Home's scenes row opens a window that reads a text out on the speakers picked. Its
+   * voice (a tts entity), the speakers (unset = Music Assistant's players), a volume and fixed texts. Off by default:
+   * true turns it on with the defaults
    */
-  announce?: false | AnnounceConfig
+  announce?: boolean | AnnounceConfig
   /** false: no chips for cancelled and changed lessons on Home */
   school_chips?: boolean
   /** Status chips nobody sees, e.g. [unavailable]; per user under users */

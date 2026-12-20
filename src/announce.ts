@@ -6,7 +6,7 @@ import { isMusicAssistant, isMusicAssistantDashboard } from './music'
 import { domainOf, entityName, shortName } from './presentation'
 import type { HomeAssistant } from './types'
 
-/** What the dashboard's config says about announcements; unset or false: no card, {} shows it with the defaults */
+/** What the dashboard's config says about announcements; unset or false: off, true or settings: on */
 export interface AnnounceConfig {
   /** The text-to-speech entity; unset = the first one HA has */
   tts?: string
@@ -103,10 +103,10 @@ export function announceCalls(speakers: AnnounceSpeaker[], message: string, tts:
 }
 
 /** The card's settings, or undefined when there is nothing to speak with or on */
-export function announceSettings(hass: HomeAssistant, config: AnnounceConfig | false | undefined, hide: Hide = {}): AnnounceSettings | undefined {
+export function announceSettings(hass: HomeAssistant, config: AnnounceConfig | boolean | undefined, hide: Hide = {}): AnnounceSettings | undefined {
   // Off unless the dashboard asks for it
   if (!config) return undefined
-  const own = config
+  const own = config === true ? {} : config
   const tts = own.tts && hass.states[own.tts] ? own.tts : defaultTts(hass)
   const speakers = announceSpeakers(hass, own, hide)
   if (!tts || !speakers.length) return undefined

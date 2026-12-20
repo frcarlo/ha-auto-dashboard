@@ -432,7 +432,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const nav = fullWidth([{
     type: 'custom:ad-nav-bar', items: navItems.filter(i => !ownHidden.has(i.path)), position, ...(config.ha_colors === false ? { ha_colors: false } : {}),
     ...(face ? { face } : {}), ...(popups.length ? { popups } : {}), ...(search ? { search } : {}), more_info: moreInfo,
-    ...(goodNight ? { good_night: goodNight } : {}), ...look,
+    ...(goodNight ? { good_night: goodNight } : {}), ...(announce ? { announce } : {}), ...look,
   }])
   // The nav card also reserves room for the floating bar, so it goes where the bar sits
   const withNav = (sections: Section[]) => position === 'top' ? [nav, ...sections] : [...sections, nav]
@@ -570,13 +570,11 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
         ...side([
           { type: 'custom:ad-now-playing', ...scopeOpts },
           // The night scene is behind the good-night button, which leads the row
-          ...(scenes.length || goodNight ? [{
+          ...(scenes.length || goodNight || announce ? [{
             type: 'custom:ad-scenes', entities: scenes.map(e => e.entity_id).filter(id => id !== goodNight?.scene),
-            ...(goodNight ? { good_night: goodNight } : {}), ...look,
+            ...(goodNight ? { good_night: goodNight } : {}), ...(announce ? { announce } : {}), ...look,
           }] : []),
         ], { align: 'center' }),
-        // Announcements on the speakers picked, when there is a voice and something to speak on
-        ...(announce ? [{ type: 'custom:ad-announce', announce, ...look }] : []),
         // Each shows only while its appliance runs, waits to be emptied or needs someone
         ...appliances.map(a => applianceCard(a, true)),
         // The children's school day side by side: what's on now, or when school starts next time

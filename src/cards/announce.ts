@@ -1,5 +1,7 @@
-// Announcements as one card on Home: a text, the speakers it goes to (by room, all of them or a whole floor), the
-// volume, and "Send". Texts used often are one tap away. The speakers picked last are picked again next time.
+// The announcement window: a text, the speakers it goes to (by room, all of them or a whole floor), the volume,
+// and "Send". Texts used often are one tap away. It opens on the "Announcement" button in Home's scenes row and
+// closes once the text went out; the speakers picked last are picked again next time. Speakers that cannot be
+// reached are left out.
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
@@ -8,29 +10,68 @@ import { isUnavailable } from '../presentation'
 import { noirRange } from '../styles/noir'
 import { tokens } from '../styles/tokens'
 
-interface AnnounceCardConfig extends BaseConfig {
+export interface AnnounceCardConfig extends BaseConfig {
   announce: AnnounceSettings
 }
 
+/** The event the button sends to open the window */
+export const ANNOUNCE_EVENT = 'ad-announce'
+/** The event the window sends when the speakers picked changed, so the button can tell how many */
+export const ANNOUNCE_PICKED_EVENT = 'ad-announce-picked'
 const STORE = 'ad-announce-speakers'
+/** "Sent" stays this long before the window closes */
+const SENT_FOR = 1_200
+
+/** The speakers picked last, as kept in this browser */
+export function pickedSpeakers(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 type Status = 'idle' | 'sending' | 'sent' | 'failed'
 
 export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
-  static properties = { ...BaseCard.properties, text: { state: true }, picked: { state: true }, volume: { state: true }, status: { state: true } }
+  static properties = {
+    ...BaseCard.properties, shown: { state: true }, text: { state: true }, picked: { state: true }, volume: { state: true }, status: { state: true },
+  }
+  shown = false
   text = ''
   picked = new Set<string>()
   volume?: number
   status: Status = 'idle'
   private statusTimer?: number
 
+  private onOpen = () => this.open()
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && this.shown) this.close()
+  }
+
   static styles = [tokens, noirRange, css`
-    :host { display: block; }
-    .card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; height: auto; }
-    .head { display: flex; align-items: center; gap: 12px; }
-    .icon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
-      background: rgba(var(--ad-primary), 0.16); color: rgb(var(--ad-primary)); }
-    .title { font-size: var(--ad-fs-m); font-weight: 500; }
-    .sub { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
+    :host { position: fixed; inset: 0; z-index: 10; display: none; }
+    :host([open]) { display: block; }
+    .veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); animation: fade 0.25s ease both; }
+    .sheet {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); height: auto;
+      display: flex; flex-direction: column; gap: 12px; padding: 16px;
+      animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes rise { from { opacity: 0; transform: translate(-50%, calc(-50% + 16px)); } }
+    @media (prefers-reduced-motion: reduce) { .veil, .sheet { animation: none; } }
+    header { display: flex; align-items: center; gap: 12px; }
+    header > ha-icon { --mdc-icon-size: 26px; color: rgb(var(--ad-primary)); }
+    .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .title strong { font-size: var(--ad-fs-l); font-weight: 600; white-space: nowrap; }
+    .title span { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
+    .close { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+      cursor: pointer; background: rgba(var(--ad-on-surface), 0.08); }
+    .close:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
+    .body { overflow: auto; display: flex; flex-direction: column; gap: 12px; min-height: 0; margin: 0 -4px; padding: 2px 4px; }
     .compose { display: flex; gap: 8px; align-items: flex-end; }
     textarea {
       flex: 1; min-width: 0; box-sizing: border-box; padding: 10px 12px; border: none; border-radius: 12px; resize: none;
@@ -48,49 +89,66 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
     .send.failed { background: rgb(var(--ad-error)); color: #fff; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
-      all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px;
-      border-radius: 17px; cursor: pointer; font-size: var(--ad-fs-s); background: rgba(var(--ad-on-surface), 0.07);
+      all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px;
+      border-radius: 18px; cursor: pointer; font-size: var(--ad-fs-s); background: rgba(var(--ad-on-surface), 0.07);
     }
     .chip ha-icon { --mdc-icon-size: 16px; }
     .chip:focus-visible { outline: 2px solid rgb(var(--ad-primary)); outline-offset: 2px; }
     .chip[aria-pressed=true] { background: rgba(var(--ad-primary), 0.2); color: rgb(var(--ad-primary)); font-weight: 500; }
     .chip[disabled] { opacity: 0.4; pointer-events: none; }
     .preset { font-style: italic; }
-    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
+    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px 14px; }
     .room { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .room > span { font-size: var(--ad-fs-xs); font-weight: 600; opacity: var(--ad-o3); }
     .volume { display: flex; align-items: center; gap: 8px; }
     .volume ha-icon { --mdc-icon-size: 18px; opacity: var(--ad-o2); flex: none; }
     .volume input { flex: 1; min-width: 0; accent-color: rgb(var(--ad-primary)); }
-    .volume .value { width: 40px; text-align: right; font-size: var(--ad-fs-s); font-variant-numeric: tabular-nums; opacity: var(--ad-o2); }
+    .volume .value { min-width: 44px; text-align: right; font-size: var(--ad-fs-s); font-variant-numeric: tabular-nums; opacity: var(--ad-o2); }
+    .none { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
   `]
 
   setConfig(config: AnnounceCardConfig) {
     if (!config?.announce?.speakers?.length) throw new Error('announce.speakers required')
     super.setConfig(config)
     this.volume ??= config.announce.volume
-    // The speakers picked last time, those still offered
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORE) ?? '[]') as string[]
-      this.picked = new Set(saved.filter(id => config.announce.speakers.some(s => s.entity === id)))
-    } catch { /* no storage: nothing picked */ }
   }
 
-  getGridOptions() {
-    return { columns: 'full', rows: 'auto' }
-  }
-
-  getCardSize() {
-    return 4
-  }
-
-  protected watched() {
-    return this.config!.announce.speakers.map(s => s.entity)
+  connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener(ANNOUNCE_EVENT, this.onOpen)
+    window.addEventListener('keydown', this.onKey)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    window.removeEventListener(ANNOUNCE_EVENT, this.onOpen)
+    window.removeEventListener('keydown', this.onKey)
     window.clearTimeout(this.statusTimer)
+    this.shown = false
+  }
+
+  open() {
+    if (!this.config) return
+    window.clearTimeout(this.statusTimer)
+    // The speakers picked last time, those still offered
+    this.picked = new Set(pickedSpeakers().filter(id => this.config!.announce.speakers.some(s => s.entity === id)))
+    this.status = 'idle'
+    this.shown = true
+    // Straight to typing
+    void this.updateComplete.then(() => this.renderRoot.querySelector('textarea')?.focus())
+  }
+
+  close() {
+    window.clearTimeout(this.statusTimer)
+    this.shown = false
+  }
+
+  protected watched() {
+    return this.shown && this.config ? this.config.announce.speakers.map(s => s.entity) : []
+  }
+
+  protected updated() {
+    this.toggleAttribute('open', this.shown)
   }
 
   private usable(s: AnnounceSpeaker) {
@@ -103,6 +161,7 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
     for (const id of ids) on ? next.add(id) : next.delete(id)
     this.picked = next
     try { localStorage.setItem(STORE, JSON.stringify([...next])) } catch { /* not kept */ }
+    window.dispatchEvent(new CustomEvent(ANNOUNCE_PICKED_EVENT))
   }
 
   private async send() {
@@ -116,22 +175,24 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
       await Promise.all(calls.map(c => this.hass!.callService(c.domain, c.service, c.data, c.target)))
       this.status = 'sent'
       this.text = ''
+      this.statusTimer = window.setTimeout(() => this.close(), SENT_FOR)
     } catch (err) {
       console.warn('auto-dashboard: announcement failed', err)
       this.status = 'failed'
+      this.statusTimer = window.setTimeout(() => { this.status = 'idle' }, 3000)
     }
-    this.statusTimer = window.setTimeout(() => { this.status = 'idle' }, 3000)
   }
 
-  private chip(label: string, pressed: boolean, onClick: () => void, options: { icon?: string; disabled?: boolean } = {}) {
-    return html`<button class="chip" aria-pressed=${pressed} ?disabled=${!!options.disabled} @click=${onClick}>
-      ${options.icon ? html`<ha-icon icon=${options.icon}></ha-icon>` : nothing}${label}</button>`
+  private chip(label: string, pressed: boolean, onClick: () => void, icon?: string) {
+    return html`<button class="chip" aria-pressed=${pressed} @click=${onClick}>
+      ${icon ? html`<ha-icon icon=${icon}></ha-icon>` : nothing}${label}</button>`
   }
 
   protected render() {
-    if (!this.config || !this.hass) return nothing
+    if (!this.shown || !this.config || !this.hass) return nothing
     const hass = this.hass
     const a = this.config.announce
+    // Speakers that cannot be reached right now are not offered
     const usable = a.speakers.filter(s => this.usable(s))
     const chosen = usable.filter(s => this.picked.has(s.entity))
     const all = usable.length > 0 && chosen.length === usable.length
@@ -142,38 +203,42 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
       : this.status === 'failed' ? t(hass, 'an.failed') : t(hass, 'an.send')
     const icon = this.status === 'sent' ? 'mdi:check' : this.status === 'failed' ? 'mdi:alert-circle-outline' : 'mdi:send'
     const withMa = chosen.some(s => s.ma)
-    return html`<div class="card">
-      <div class="head">
-        <span class="icon"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
-        <span><div class="title">${t(hass, 'an.title')}</div><div class="sub">${sub}</div></span>
-      </div>
-      <div class="compose">
-        <textarea rows="1" maxlength="500" .value=${this.text} placeholder=${t(hass, 'an.placeholder')} aria-label=${t(hass, 'an.title')}
-          @input=${(e: Event) => { this.text = (e.target as HTMLTextAreaElement).value }}
-          @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void this.send() } }}></textarea>
-        <button class="send ${this.status}" ?disabled=${!canSend && this.status === 'idle'} @click=${() => this.send()}>
-          <ha-icon icon=${icon}></ha-icon>${label}</button>
-      </div>
-      <div class="row">${presets.map(p => html`<button class="chip preset" @click=${() => { this.text = p }}>${p}</button>`)}</div>
-      <div class="row">
-        ${this.chip(t(hass, 'an.all'), all, () => this.pick(usable.map(s => s.entity), !all), { icon: 'mdi:home-sound-out-outline', disabled: !usable.length })}
-        ${floorsOf(usable).map(floor => {
-          const ids = usable.filter(s => s.floor === floor).map(s => s.entity)
-          const on = ids.every(id => this.picked.has(id))
-          return this.chip(floor, on, () => this.pick(ids, !on), { icon: 'mdi:stairs' })
-        })}
-      </div>
-      <div class="rooms">${byRoom(a.speakers).map(([room, speakers]) => html`<div class="room">
-        <span>${room || t(hass, 'other_rooms')}</span>
-        <div class="row">${speakers.map(s => this.chip(s.name, this.picked.has(s.entity) && this.usable(s), () => this.pick([s.entity], !this.picked.has(s.entity)),
-          { icon: 'mdi:speaker', disabled: !this.usable(s) }))}</div>
-      </div>`)}</div>
-      ${withMa ? html`<div class="volume">
-        <ha-icon icon="mdi:volume-high"></ha-icon>
-        <input type="range" min="0" max="100" step="5" .value=${String(this.volume ?? 0)} aria-label=${t(hass, 'mu.volume')}
-          @input=${(e: Event) => { this.volume = Number((e.target as HTMLInputElement).value) || undefined }}>
-        <span class="value">${this.volume ? `${this.volume} %` : t(hass, 'an.volume_own')}</span>
-      </div>` : nothing}
-    </div>`
+    return html`<div class="veil" @click=${() => this.close()}></div>
+      <div class="sheet card" role="dialog" aria-modal="true" aria-label=${t(hass, 'an.title')}>
+        <header>
+          <ha-icon icon="mdi:bullhorn-outline"></ha-icon>
+          <div class="title"><strong>${t(hass, 'an.title')}</strong><span>${sub}</span></div>
+          <button class="close" aria-label=${t(hass, 'popup.close')} @click=${() => this.close()}><ha-icon icon="mdi:close"></ha-icon></button>
+        </header>
+        <div class="compose">
+          <textarea rows="1" maxlength="500" .value=${this.text} placeholder=${t(hass, 'an.placeholder')} aria-label=${t(hass, 'an.title')}
+            @input=${(e: Event) => { this.text = (e.target as HTMLTextAreaElement).value }}
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void this.send() } }}></textarea>
+          <button class="send ${this.status}" ?disabled=${!canSend && this.status === 'idle'} @click=${() => this.send()}>
+            <ha-icon icon=${icon}></ha-icon>${label}</button>
+        </div>
+        <div class="body">
+          <div class="row">${presets.map(p => html`<button class="chip preset" @click=${() => { this.text = p }}>${p}</button>`)}</div>
+          ${usable.length ? html`
+            <div class="row">
+              ${this.chip(t(hass, 'an.all'), all, () => this.pick(usable.map(s => s.entity), !all), 'mdi:home-sound-out-outline')}
+              ${floorsOf(usable).map(floor => {
+                const ids = usable.filter(s => s.floor === floor).map(s => s.entity)
+                const on = ids.every(id => this.picked.has(id))
+                return this.chip(floor, on, () => this.pick(ids, !on), 'mdi:stairs')
+              })}
+            </div>
+            <div class="rooms">${byRoom(usable).map(([room, speakers]) => html`<div class="room">
+              <span>${room || t(hass, 'other_rooms')}</span>
+              <div class="row">${speakers.map(s => this.chip(s.name, this.picked.has(s.entity), () => this.pick([s.entity], !this.picked.has(s.entity)), 'mdi:speaker'))}</div>
+            </div>`)}</div>` : html`<span class="none">${t(hass, 'an.none')}</span>`}
+          ${withMa ? html`<div class="volume">
+            <ha-icon icon="mdi:volume-high"></ha-icon>
+            <input type="range" min="0" max="100" step="5" .value=${String(this.volume ?? 0)} aria-label=${t(hass, 'mu.volume')}
+              @input=${(e: Event) => { this.volume = Number((e.target as HTMLInputElement).value) || undefined }}>
+            <span class="value">${this.volume ? `${this.volume} %` : t(hass, 'an.volume_own')}</span>
+          </div>` : nothing}
+        </div>
+      </div>`
   }
 }

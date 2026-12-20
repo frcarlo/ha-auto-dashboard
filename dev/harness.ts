@@ -39,6 +39,8 @@ const config: StrategyConfig = {
   appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }],
   // ?bg=/dev/some.jpg
   background_image: params.get('bg') ?? undefined,
+  // ?announce: the announcement button and window
+  announce: params.has('announce') || undefined,
   areas: list('areas'),
   floors: list('floors'),
   hide_labels: list('labels'),

@@ -16,6 +16,8 @@ import type { MoreInfoSettings } from '../more-info'
 import type { SearchSettings } from '../search'
 import { AdGoodNight } from './good-night'
 import type { GoodNightSettings } from '../good-night'
+import { AdAnnounce } from './announce'
+import type { AnnounceSettings } from '../announce'
 
 export interface NavItem {
   path: string
@@ -38,6 +40,8 @@ interface NavBarConfig extends BaseConfig {
   more_info?: MoreInfoSettings
   /** The good-night check, opened by its button in the scenes row; unset when the dashboard has none */
   good_night?: GoodNightSettings
+  /** The announcement window, opened from the button in Home's scenes row */
+  announce?: AnnounceSettings
 }
 
 
@@ -243,6 +247,26 @@ function placeGoodNight(config: NavBarConfig | undefined, hass: unknown) {
   goodNight.hass = hass as AdGoodNight['hass']
 }
 
+/** The announcement window, one for the dashboard, placed like the good-night window */
+let announce: AdAnnounce | undefined
+
+function placeAnnounce(config: NavBarConfig | undefined, hass: unknown) {
+  if (!config?.announce) {
+    announce?.remove()
+    announce = undefined
+    return
+  }
+  if (!announce) {
+    if (!customElements.get('ad-announce')) customElements.define('ad-announce', AdAnnounce)
+    announce = document.createElement('ad-announce') as AdAnnounce
+    const ha = document.querySelector('home-assistant')?.shadowRoot
+    ;(ha ?? document.body).appendChild(announce)
+  }
+  const next = { type: 'announce', announce: config.announce, theme: config.theme, look: config.look, glass: config.glass, primary_color: config.primary_color, access: config.access }
+  if (JSON.stringify(announce.config) !== JSON.stringify(next)) announce.setConfig(next)
+  announce.hass = hass as AdAnnounce['hass']
+}
+
 let sidebarObserver: ResizeObserver | undefined
 
 /**
@@ -380,6 +404,7 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
         placeMoreInfo(undefined, undefined)
         placeSpotlight(undefined, undefined)
         placeGoodNight(undefined, undefined)
+        placeAnnounce(undefined, undefined)
       }
     }, 0)
   }
@@ -391,6 +416,7 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
     if (moreInfo && this.config?.more_info && changed.has('hass')) moreInfo.hass = this.hass
     if (spotlight && this.config?.search && changed.has('hass')) spotlight.hass = this.hass
     if (goodNight && this.config?.good_night && changed.has('hass')) goodNight.hass = this.hass
+    if (announce && this.config?.announce && changed.has('hass')) announce.hass = this.hass
     return super.shouldUpdate(changed as never)
   }
 
@@ -428,6 +454,7 @@ export class AdNavBar extends BaseCard<NavBarConfig> {
     placeMoreInfo(this.config, this.hass)
     placeSpotlight(this.config, this.hass)
     placeGoodNight(this.config, this.hass)
+    placeAnnounce(this.config, this.hass)
     // A bare dashboard URL shows the first view
     const active = currentView() || this.config.items[0]?.path
     const dashboard = location.pathname.split('/')[1]
