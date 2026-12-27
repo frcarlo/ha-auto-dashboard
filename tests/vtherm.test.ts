@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isVtherm, vthermOf } from '../src/vtherm'
+import { climateAction, isVtherm, vthermOf } from '../src/vtherm'
 import type { HassEntity, HomeAssistant } from '../src/types'
 
 const climate = (id: string, attributes: Record<string, any>): HassEntity => ({ entity_id: id, state: 'heat', attributes })
@@ -87,5 +87,33 @@ describe('Versatile Thermostat', () => {
     expect(info.window).toBeUndefined()
     expect(info.regulated).toBeUndefined()
     expect(info.preset).toBeUndefined()
+  })
+})
+
+describe('what a thermostat does', () => {
+  const vt = (state: string, hvac_action: string): HassEntity => ({
+    entity_id: 'climate.vt', state, attributes: { ...vtAttrs, hvac_action, vtherm_over_climate: { underlying_entities: ['climate.trv'] } },
+  })
+  const over = (state?: string, hvac_action?: string) => ({
+    entities: {}, states: state ? { 'climate.trv': { entity_id: 'climate.trv', state, attributes: hvac_action ? { hvac_action } : {} } } : {},
+  }) as unknown as HomeAssistant
+
+  it('is off when switched off, although a Versatile Thermostat reports idle', () => {
+    expect(climateAction(over('off'), vt('off', 'idle'))).toBe('off')
+  })
+  it('is idle with the target reached, although a Versatile Thermostat reports off', () => {
+    expect(climateAction(over('heat', 'idle'), vt('heat', 'off'))).toBe('idle')
+  })
+  it('heats only when the thermostat beneath does not contradict', () => {
+    expect(climateAction(over('heat', 'heating'), vt('heat', 'heating'))).toBe('heating')
+    expect(climateAction(over('heat', 'idle'), vt('heat', 'heating'))).toBe('requested')
+    expect(climateAction(over('off'), vt('heat', 'heating'))).toBe('requested')
+    expect(climateAction(over('heat'), vt('heat', 'heating'))).toBe('heating')
+    expect(climateAction(over(), vt('heat', 'heating'))).toBe('heating')
+  })
+  it('leaves other thermostats as they report', () => {
+    expect(climateAction(over(), climate('climate.a', { hvac_action: 'heating' }))).toBe('heating')
+    expect(climateAction(over(), climate('climate.a', { hvac_action: 'off' }))).toBe('off')
+    expect(climateAction(over(), climate('climate.a', {}))).toBe('heat')
   })
 })

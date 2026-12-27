@@ -9,6 +9,7 @@ import { t, type Key } from '../i18n'
 import { entityAreaId } from '../model'
 import { HVAC_ICONS, deviceClassOf, hvacColor, isUnavailable } from '../presentation'
 import { tokens } from '../styles/tokens'
+import { beneath, climateAction } from '../vtherm'
 import type { HassEntity } from '../types'
 
 interface ClimateDetailConfig extends BaseConfig {
@@ -24,7 +25,7 @@ const R = 112
 /** −/+ taps and arrow keys are collected and sent as one set_temperature after this pause */
 const SEND_DELAY = 700
 
-const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
+const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off', 'requested']
 /** Presets with a name of our own; others take HA's translation */
 const PRESETS = ['frost', 'eco', 'comfort', 'boost', 'away', 'home', 'sleep', 'activity']
 const MODES = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only']
@@ -59,7 +60,8 @@ export class AdClimateDetail extends BaseCard<ClimateDetailConfig> {
 
   protected watched() {
     const humidity = this.humiditySensor()
-    return [this.config!.entity, ...(humidity ? [humidity.entity_id] : [])]
+    const entity = this.hass!.states[this.config!.entity]
+    return [this.config!.entity, ...(entity ? beneath(entity) : []), ...(humidity ? [humidity.entity_id] : [])]
   }
 
   private get entity() {
@@ -195,7 +197,7 @@ export class AdClimateDetail extends BaseCard<ClimateDetailConfig> {
   }
 
   private action(entity: HassEntity) {
-    const action = (entity.attributes.hvac_action as string | undefined) ?? entity.state
+    const action = climateAction(this.hass!, entity)
     const color = hvacColor(action === 'heating' ? 'heat' : action === 'cooling' ? 'cool' : action)
     const label = HVAC_ACTIONS.includes(action) ? t(this.hass, `hvac.${action}` as Key) : this.hass!.formatEntityState?.(entity) ?? action
     const icon = action === 'heating' ? HVAC_ICONS.heat : action === 'cooling' ? HVAC_ICONS.cool : action === 'off' ? HVAC_ICONS.off : undefined

@@ -8,6 +8,7 @@ import { areaEntities, entityIndex, hideOf, isOutlet, opensGate, quickGroups, ro
 import { domainOf, hvacColor, isActive, isUnavailable, openHa } from '../presentation'
 import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
+import { beneath, climateAction } from '../vtherm'
 import type { HassEntity } from '../types'
 import { scrollRow } from '../scroll-row'
 import type { ArrangeGroups } from './arrange'
@@ -21,7 +22,7 @@ interface RoomHeaderConfig extends BaseConfig {
   arrange?: { dashboard: string; groups: ArrangeGroups }
 }
 
-const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
+const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off', 'requested']
 
 /** Taps on −/+ are collected and sent as one set_temperature after this pause. */
 const SEND_DELAY = 700
@@ -135,8 +136,10 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
 
   protected watched() {
     const area = this.hass!.areas[this.config!.area]
+    const entities = entityIndex(this.hass!, this.config!.hide_labels).byArea.get(this.config!.area) ?? []
     return [
-      ...(entityIndex(this.hass!, this.config!.hide_labels).byArea.get(this.config!.area) ?? []),
+      ...entities,
+      ...entities.filter(id => domainOf(id) === 'climate' && this.hass!.states[id]).flatMap(id => beneath(this.hass!.states[id]!)),
       ...[area?.temperature_entity_id, area?.humidity_entity_id].filter((id): id is string => !!id),
     ]
   }
@@ -178,7 +181,7 @@ export class AdRoomHeader extends BaseCard<RoomHeaderConfig> {
     const a = climate.attributes
     const current = a.current_temperature as number | undefined
     const target = this.pending ?? (a.temperature as number | undefined)
-    const action = (a.hvac_action as string | undefined) ?? climate.state
+    const action = climateAction(this.hass!, climate)
     const color = hvacColor(action === 'heating' ? 'heat' : action === 'cooling' ? 'cool' : action)
     const label = HVAC_ACTIONS.includes(action) ? t(this.hass, `hvac.${action}` as Key) : this.hass!.formatEntityState?.(climate) ?? action
     const min = (a.min_temp as number | undefined) ?? 7

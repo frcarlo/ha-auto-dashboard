@@ -67,3 +67,26 @@ export function vthermOf(hass: HomeAssistant, climate: HassEntity): Vtherm | und
     follow,
   }
 }
+
+/** The thermostats a Versatile Thermostat drives */
+export function beneath(climate: HassEntity): string[] {
+  const ids = (climate.attributes.vtherm_over_climate as { underlying_entities?: unknown } | undefined)?.underlying_entities
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id.startsWith('climate.')) : []
+}
+
+/**
+ * What a thermostat does. Two things a Versatile Thermostat does not say itself: switched off, it still reports idle,
+ * and with the target reached it reports off although it is on. When it asks for heat but every thermostat beneath
+ * says it is not heating, that is only requested. A thermostat that reports no action at all proves nothing.
+ */
+export function climateAction(hass: HomeAssistant, climate: HassEntity): string {
+  const action = climate.attributes.hvac_action as string | undefined
+  if (climate.state === 'off') return 'off'
+  if (!action) return climate.state
+  if (!isVtherm(hass, climate)) return action
+  if (action === 'off') return 'idle'
+  if (action !== 'heating') return action
+  const below = beneath(climate).map(id => hass.states[id])
+  const resting = below.length > 0 && below.every(e => e && (e.state === 'off' || ['idle', 'off'].includes(e.attributes.hvac_action as string)))
+  return resting ? 'requested' : action
+}

@@ -12,7 +12,7 @@ import { PS_DOMAIN, zoneStatus } from '../preset-schedule'
 import { domainOf, entityIcon, entityName, hvacColor, isUnavailable, shortName } from '../presentation'
 import { materials } from '../styles/materials'
 import { tokens } from '../styles/tokens'
-import { vthermOf, type Vtherm } from '../vtherm'
+import { beneath, climateAction, vthermOf, type Vtherm } from '../vtherm'
 import type { HassEntity } from '../types'
 
 interface ClimateRoomConfig extends BaseConfig {
@@ -37,7 +37,7 @@ const readOpen = (): string[] => {
   try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[] } catch { return [] }
 }
 
-const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off']
+const HVAC_ACTIONS = ['heating', 'cooling', 'drying', 'fan', 'idle', 'off', 'requested']
 /** Presets with a name of our own; others take HA's translation */
 const PRESETS = ['frost', 'eco', 'comfort', 'boost', 'away', 'home', 'sleep', 'activity']
 
@@ -200,7 +200,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   protected watched() {
     // The follow switch of a Versatile Thermostat is no entity of the room list, but shows on the card
     const follow = this.thermostats.map(c => vthermOf(this.hass!, c)?.follow).filter((id): id is string => !!id)
-    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...(this.config!.zone ? [this.config!.zone] : []), ...(this.config!.windows ?? []), ...follow]
+    return [...this.config!.entities, ...(this.config!.schedules ?? []), ...(this.config!.zone ? [this.config!.zone] : []), ...(this.config!.windows ?? []), ...follow, ...this.thermostats.flatMap(beneath)]
   }
 
   setConfig(config: ClimateRoomConfig) {
@@ -271,7 +271,7 @@ export class AdClimateRoom extends BaseCard<ClimateRoomConfig> {
   }
 
   private action(climate: HassEntity) {
-    const action = (climate.attributes.hvac_action as string | undefined) ?? climate.state
+    const action = climateAction(this.hass!, climate)
     const color = hvacColor(action === 'heating' ? 'heat' : action === 'cooling' ? 'cool' : action)
     const label = HVAC_ACTIONS.includes(action) ? t(this.hass, `hvac.${action}` as Key) : this.hass!.formatEntityState?.(climate) ?? action
     return { color, label }
