@@ -53,7 +53,7 @@ describe('area occupancy detection', () => {
   })
 
   it('puts the card on the room page and its entities out of the groups', async () => {
-    const dashboard = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const dashboard = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const room = dashboard.views.find(v => v.path === 'area-wohnzimmer')!
     const cards = JSON.stringify(room.sections)
     expect(cards).toContain('custom:ad-area-presence')

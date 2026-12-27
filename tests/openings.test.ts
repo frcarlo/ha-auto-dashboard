@@ -38,7 +38,7 @@ describe('open windows and doors', () => {
 
   it("give the status bars the house's own outdoor sensor, else the weather", async () => {
     const bar = async (config: Record<string, unknown>) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
       return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-status-bar')!
     }
     expect((await bar({})).outside_temperature).toBe('weather.home')

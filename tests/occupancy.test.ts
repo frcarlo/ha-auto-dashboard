@@ -68,7 +68,7 @@ describe('occupancy', () => {
     expect(rooms.find(r => r.area === 'wohnzimmer')!.sensors).toContain('binary_sensor.wohnzimmer_praesenz')
     expect(rooms.flatMap(r => r.sensors)).not.toContain('binary_sensor.einfahrt_fahrzeug')
     const card = async (config: Record<string, unknown>) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
       return (views.find(v => v.path === 'security')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-occupancy')
     }
     expect((await card({}))?.rooms.length).toBeGreaterThan(2)

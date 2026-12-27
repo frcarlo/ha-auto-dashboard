@@ -42,7 +42,7 @@ describe('look colors', () => {
   })
 
   it('persists the style default over a dashboard accent through JSON', () => {
-    const base = { type: 'custom:auto-dashboard', primary_color: '#123456' }
+    const base = { type: 'custom:harmony-strategy', primary_color: '#123456' }
     const saved = JSON.parse(JSON.stringify(personalDiff({ primary_color: undefined }, base)))
     expect(withPersonal(base, saved).primary_color).toBeUndefined()
   })

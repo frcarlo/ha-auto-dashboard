@@ -12,7 +12,7 @@ const unpack = (c: Record<string, any>): Record<string, any>[] => c.type === 'cu
 
 describe('generateDashboard', () => {
   it('builds home, domain and room views from the registries', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const paths = views.map(v => v.path)
     expect(paths.slice(0, 5)).toEqual(['home', 'lights', 'climate', 'covers', 'security'])
     expect(paths).toContain('area-wohnzimmer')
@@ -22,16 +22,16 @@ describe('generateDashboard', () => {
 
   it("takes the dashboard's name from HA's dashboard list when it has no title of its own", async () => {
     const hass = { ...createHass(true), panels: { lovelace: { url_path: 'lovelace', title: 'Übersicht' } } }
-    const named = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const named = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     expect(named.title).toBe('Übersicht')
-    const own = await generateDashboard({ type: 'custom:auto-dashboard', title: 'Jonathan' }, hass)
+    const own = await generateDashboard({ type: 'custom:harmony-strategy', title: 'Jonathan' }, hass)
     // HA's header shows Home's title, as Home is the only top-level view
     expect([own.title, own.views[0]!.title]).toEqual(['Jonathan', 'Jonathan'])
-    expect((await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))).title).toBe('Zuhause')
+    expect((await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))).title).toBe('Zuhause')
   })
 
   it('puts one room card per area under its floor, top floor first', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const sections = views[0]!.sections as { cards: Record<string, any>[] }[]
     const floors = sections.slice(1, -1).map(s => s.cards[0]!.heading)
     expect(floors).toEqual(['Obergeschoss', 'Erdgeschoss', 'Keller', 'Weitere Räume'])
@@ -41,7 +41,7 @@ describe('generateDashboard', () => {
 
   it('room cards show the area pictures unless room_pictures is off', async () => {
     const roomCards = async (config: Record<string, unknown>) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
       return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack).filter(c => c.type === 'custom:ad-room-card')
     }
     expect((await roomCards({})).every(c => c.pictures === undefined)).toBe(true)
@@ -50,7 +50,7 @@ describe('generateDashboard', () => {
   })
 
   it('room cards can leave out camera stills and take a chosen picture; room pages can show it behind them', async () => {
-    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
     const roomCards = (views: { sections?: unknown }[]) => (views[0]!.sections as { cards: Record<string, any>[] }[])
       .flatMap(s => s.cards).flatMap(unpack).filter(c => c.type === 'custom:ad-room-card')
     const plain = await generate({})
@@ -78,7 +78,7 @@ describe('generateDashboard', () => {
   })
 
   it('with home_background puts the bundled house behind Home only, unless a picture of the own is set', async () => {
-    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
     const homeImage = (d: { views: { path?: unknown; background?: unknown }[] }, path = 'home') =>
       (d.views.find(v => v.path === path)!.background as { image?: string } | undefined)?.image
     const on = await generate({ home_background: true })
@@ -90,7 +90,7 @@ describe('generateDashboard', () => {
   })
 
   it('with page_backgrounds puts a picture of its own behind each page, not Home, unless a picture of the own is set', async () => {
-    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const generate = (config: Record<string, unknown>) => generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
     const image = (d: { views: { path?: unknown; background?: unknown }[] }, path: string) =>
       (d.views.find(v => v.path === path)?.background as { image?: string } | undefined)?.image
     const on = await generate({ page_backgrounds: true })
@@ -105,7 +105,7 @@ describe('generateDashboard', () => {
   })
 
   it('with floor_tabs puts the floors as tabs into one card across the page instead', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', floor_tabs: true }, createHass(true))
     const sections = views[0]!.sections as { column_span?: number; cards: Record<string, any>[] }[]
     const tabs = sections.filter(s => s.cards.some(c => c.type === 'custom:ad-floor-tabs'))
     expect(tabs).toHaveLength(1)
@@ -120,7 +120,7 @@ describe('generateDashboard', () => {
 
   it('opens on the start floor when it is one of the tabs', async () => {
     const tabsOf = async (floor_start: string) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true, floor_start }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', floor_tabs: true, floor_start }, createHass(true))
       return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-floor-tabs')!
     }
     expect((await tabsOf('eg')).start).toBe('eg')
@@ -129,14 +129,14 @@ describe('generateDashboard', () => {
   })
 
   it('keeps one floor as it is, tabs or not', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', floor_tabs: true, floors: ['og'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', floor_tabs: true, floors: ['og'] }, createHass(true))
     const cards = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
     expect(cards.some(c => c.type === 'custom:ad-floor-tabs')).toBe(false)
     expect(cards.some(c => c.type === 'custom:ad-room-card')).toBe(true)
   })
 
   it('shows the climate page as one card with the rooms by floor, each with its thermostat, readings and windows', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const cards = (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
     const all = cards.filter(c => c.type === 'custom:ad-climate-rooms')
     expect(all).toHaveLength(1)
@@ -149,7 +149,7 @@ describe('generateDashboard', () => {
   })
 
   it('gives blinds and awnings of one room their own headings on the covers page', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const cards = (views.find(v => v.path === 'covers')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
     const kinds = cards.filter(c => c.type === 'custom:ad-group-heading' && c.minor)
     expect(kinds.map(c => [c.title, c.entities])).toEqual([['Beschattung', ['cover.esszimmer']], ['Markisen', ['cover.esszimmer_markise']]])
@@ -158,7 +158,7 @@ describe('generateDashboard', () => {
 
   it('applies hide_areas, hide_domains and the look options', async () => {
     const { views } = await generateDashboard(
-      { type: 'custom:auto-dashboard', hide_areas: ['garage'], hide_domains: ['cover'], theme: 'light', glass: true },
+      { type: 'custom:harmony-strategy', hide_areas: ['garage'], hide_domains: ['cover'], theme: 'light', glass: true },
       createHass(true),
     )
     const paths = views.map(v => v.path)
@@ -169,7 +169,7 @@ describe('generateDashboard', () => {
   })
 
   it('look: paper reaches the cards and brings its own page, HArmony leaves the page to HA', async () => {
-    const paper = await generateDashboard({ type: 'custom:auto-dashboard', look: 'paper', theme: 'light' }, createHass(true))
+    const paper = await generateDashboard({ type: 'custom:harmony-strategy', look: 'paper', theme: 'light' }, createHass(true))
     const header = (paper.views[0]!.sections as { cards: Record<string, any>[] }[])[0]!.cards[0]!
     expect(header).toMatchObject({ look: 'paper' })
     expect(paper.views[0]!.background).toBe('#f2f2f1')
@@ -177,14 +177,14 @@ describe('generateDashboard', () => {
     const cards = (view: Record<string, any>) => ((view.sections ?? []) as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
     expect(paper.views.flatMap(cards).some(c => c.type === 'heading')).toBe(false)
     expect(paper.views.flatMap(cards).filter(c => c.type === 'custom:ad-group-heading').every(c => c.look === 'paper')).toBe(true)
-    const harmony = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const harmony = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     expect((harmony.views[0]!.sections as { cards: Record<string, any>[] }[])[0]!.cards[0]!.look).toBeUndefined()
     expect(harmony.views[0]!.background).toBeUndefined()
     expect(harmony.views.flatMap(cards).some(c => c.type === 'heading')).toBe(true)
   })
 
   it('hide_labels drops labelled entities from room pages and reaches the cards', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_labels: ['technik'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_labels: ['technik'] }, createHass(true))
     const entities = (path: string) => JSON.stringify(views.find(v => v.path === path)!.sections)
     expect(entities('area-kuche')).not.toContain('switch.kuche_kaffee')
     expect(entities('area-kuche')).toContain('light.kuche')
@@ -198,7 +198,7 @@ describe('filters and nav position', () => {
   const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('floors limits rooms, pages and the status bar to those floors', async () => {
-    const { title, views } = await generateDashboard({ type: 'custom:auto-dashboard', floors: ['og'] }, createHass(true))
+    const { title, views } = await generateDashboard({ type: 'custom:harmony-strategy', floors: ['og'] }, createHass(true))
     expect(views.filter(v => String(v.path).startsWith('area-')).map(v => v.path)).toEqual(['area-schlafzimmer', 'area-bad', 'area-kinderzimmer'])
     expect(title).toBe('Zuhause')
     const home = cards(views[0]!)
@@ -210,19 +210,19 @@ describe('filters and nav position', () => {
   })
 
   it('a single area puts its content on the home page', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', areas: ['wohnzimmer'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', areas: ['wohnzimmer'] }, createHass(true))
     const home = cards(views[0]!)
     expect(home.some(c => c.type === 'custom:ad-room-card')).toBe(false)
     expect(home.filter(c => c.type === 'custom:ad-tile').length).toBeGreaterThan(5)
   })
 
   it('fails with a readable error when the filter matches nothing', async () => {
-    await expect(generateDashboard({ type: 'custom:auto-dashboard', areas: ['gibtsnicht'] }, createHass(true)))
+    await expect(generateDashboard({ type: 'custom:harmony-strategy', areas: ['gibtsnicht'] }, createHass(true)))
       .rejects.toThrow(/keine Räume/)
   })
 
   it('puts the nav first for the top position', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', nav_position: 'top' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', nav_position: 'top' }, createHass(true))
     for (const view of views) {
       const first = (view.sections as { cards: Record<string, any>[] }[])[0]!.cards[0]!
       expect(first).toMatchObject({ type: 'custom:ad-nav-bar', position: 'top' })
@@ -243,7 +243,7 @@ describe('per-user rules', () => {
   }
 
   it('narrows rooms and pages and passes the access level to every card', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', users }, asUser('Leni'))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', users }, asUser('Leni'))
     expect(views.map(v => v.path)).not.toContain('security')
     expect(views.filter(v => String(v.path).startsWith('area-')).map(v => v.path)).toEqual(['area-schlafzimmer', 'area-wohnzimmer'])
     const custom = views.flatMap(cards).filter(c => String(c.type).startsWith('custom:'))
@@ -251,24 +251,24 @@ describe('per-user rules', () => {
   })
 
   it('read-only users get read_only cards; admins without an entry see everything', async () => {
-    const guest = await generateDashboard({ type: 'custom:auto-dashboard', users }, asUser('Gast'))
+    const guest = await generateDashboard({ type: 'custom:harmony-strategy', users }, asUser('Gast'))
     expect(cards(guest.views[0]!).find(c => c.type === 'custom:ad-header')!.access).toBe('read_only')
-    const admin = await generateDashboard({ type: 'custom:auto-dashboard', users }, asUser('Francesco', true))
+    const admin = await generateDashboard({ type: 'custom:harmony-strategy', users }, asUser('Francesco', true))
     expect(admin.views.flatMap(cards).some(c => 'access' in c)).toBe(false)
     expect(admin.views.map(v => v.path)).toContain('security')
   })
 
   it('still understands rules written before 1.0', async () => {
     const old = { gast: { read_only: true } } as never
-    const guest = await generateDashboard({ type: 'custom:auto-dashboard', users: old }, asUser('Gast'))
+    const guest = await generateDashboard({ type: 'custom:harmony-strategy', users: old }, asUser('Gast'))
     expect(cards(guest.views[0]!).find(c => c.type === 'custom:ad-header')!.access).toBe('read_only')
   })
 
   it('hide_pages on the dashboard hides pages for admins too, on top of the rules', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_pages: ['cameras'], users }, asUser('Leni'))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_pages: ['cameras'], users }, asUser('Leni'))
     expect(views.map(v => v.path)).not.toContain('cameras')
     expect(views.map(v => v.path)).not.toContain('security')
-    const admin = await generateDashboard({ type: 'custom:auto-dashboard', hide_pages: ['cameras', 'energy'] }, asUser('Francesco', true))
+    const admin = await generateDashboard({ type: 'custom:harmony-strategy', hide_pages: ['cameras', 'energy'] }, asUser('Francesco', true))
     expect(admin.views.map(v => v.path)).not.toContain('cameras')
     expect(admin.views.map(v => v.path)).not.toContain('energy')
     expect(admin.views.map(v => v.path)).toContain('security')
@@ -279,7 +279,7 @@ describe('room page, favorites and scenes', () => {
   const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('room pages open with the room header and group headings with bulk controls', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const room = cards(views.find(v => v.path === 'area-wohnzimmer')!)
     expect(room[0]).toMatchObject({ type: 'custom:ad-room-header', area: 'wohnzimmer' })
     expect(room[1]).toMatchObject({ type: 'custom:ad-status-bar', areas: ['wohnzimmer'], people: false, presence: true })
@@ -289,7 +289,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('a room page opens with its scenes as a row of buttons, a scene without a room in the room of its lights', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const kitchen = cards(views.find(v => v.path === 'area-kuche')!)
     const row = kitchen.find(c => c.type === 'custom:ad-scenes')
     expect(row).toMatchObject({ entities: ['scene.kuche_hell'] })
@@ -299,7 +299,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('gives a room its timers as a row of buttons after the scenes, shortest first in the card', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const kitchen = cards(views.find(v => v.path === 'area-kuche')!)
     const row = kitchen.find(c => c.type === 'custom:ad-timers')
     expect(row).toBeTruthy()
@@ -310,7 +310,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('lights, covers and security list what happened today beside the tiles; climate does not', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     for (const path of ['lights', 'covers', 'security']) {
       const view = views.find(v => v.path === path)! as any
       const feed = view.sections.find((s: any) => s.cards.some((c: any) => c.type === 'custom:ad-activity'))
@@ -323,7 +323,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('sockets are a group of their own, each with its power and energy, and their readings leave the sensors', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const room = cards(views.find(v => v.path === 'area-kuche')!)
     expect(room.find(c => c.type === 'custom:ad-group-heading' && c.title === 'Steckdosen')).toBeTruthy()
     expect(room.find(c => c.entity === 'switch.steckdose_kaffeemaschine')).toMatchObject({
@@ -333,7 +333,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('domain pages get one heading per room linking to the room', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const lights = cards(views.find(v => v.path === 'lights')!).filter(c => c.type === 'custom:ad-group-heading')
     expect(lights.find(c => c.title === 'Wohnzimmer')).toMatchObject({ path: 'area-wohnzimmer', sub: true, control: 'toggle' })
     expect(lights.find(c => c.title === 'Flur')!.control).toBeUndefined()
@@ -342,8 +342,8 @@ describe('room page, favorites and scenes', () => {
   it('with page_floors: false the pages list the rooms without floor headings, in two halves', async () => {
     const hass = createHass(true)
     const floorNames = Object.values(hass.floors ?? {}).map(f => f.name)
-    const byFloor = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
-    const byRoom = await generateDashboard({ type: 'custom:auto-dashboard', page_floors: false }, hass)
+    const byFloor = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
+    const byRoom = await generateDashboard({ type: 'custom:harmony-strategy', page_floors: false }, hass)
     // Pages with an index group their rooms by floor in it, or keep them in one list
     const index = (views: typeof byRoom.views, path: string) => (views.find(v => v.path === path)!.sections as { cards: Record<string, any>[] }[])
       .flatMap(s => s.cards).find(c => c.type === 'custom:ad-room-index')!
@@ -368,7 +368,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('favorites appear on Home and in their room; scenes default to all scenes', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', favorites: ['light.flur', 'script.gute_nacht'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', favorites: ['light.flur', 'script.gute_nacht'] }, createHass(true))
     const home = cards(views[0]!)
     const tiles = home.filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
     expect(tiles).toEqual(['light.flur', 'script.gute_nacht'])
@@ -378,7 +378,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('favorite rooms sit among the favorites on Home as room cards, in the given order', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', favorites: ['kuche', 'light.flur', 'gibts_nicht'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', favorites: ['kuche', 'light.flur', 'gibts_nicht'] }, createHass(true))
     const section = (views[0]!.sections as { cards: Record<string, any>[] }[]).find(s => s.cards[0]?.icon === 'mdi:star-outline')!
     expect(section.cards.slice(1).map(c => [c.type, c.area ?? c.entity])).toEqual([['custom:ad-room-card', 'kuche'], ['custom:ad-tile', 'light.flur']])
     // A room's own page doesn't list itself as a favorite
@@ -386,7 +386,7 @@ describe('room page, favorites and scenes', () => {
   })
 
   it('picked scenes replace the automatic list', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', scenes: ['script.gute_nacht'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', scenes: ['script.gute_nacht'] }, createHass(true))
     expect(cards(views[0]!).find(c => c.type === 'custom:ad-scenes')!.entities).toEqual(['script.gute_nacht'])
   })
 })
@@ -395,7 +395,7 @@ describe('groups by function and now playing', () => {
   const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('the covers page only has shading; garage and window drives go to security', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const tiles = (path: string) => cards(views.find(v => v.path === path)!).filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
     expect(tiles('covers')).not.toContain('cover.garage_tor')
     expect(tiles('covers')).not.toContain('cover.wohnzimmer_dachfenster')
@@ -404,14 +404,14 @@ describe('groups by function and now playing', () => {
   })
 
   it('Home has the now playing bar and passes hide options to the status bar, which shows the people', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['person'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['person'] }, createHass(true))
     const home = cards(views[0]!)
     expect(home.find(c => c.type === 'custom:ad-now-playing')).toBeDefined()
     expect(home.find(c => c.type === 'custom:ad-status-bar')).toMatchObject({ hide_domains: ['person'] })
   })
 
   it('puts weather beside inside and power, and now playing beside the scenes', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const rows = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).filter(c => c.type === 'custom:ad-row')
     expect(rows.map(r => [r.cards.map((c: Record<string, unknown>) => c.type), r.widths, r.align])).toEqual([
       [['custom:ad-weather', 'custom:ad-house-info'], [2, 1], undefined],
@@ -419,7 +419,7 @@ describe('groups by function and now playing', () => {
       [['custom:ad-school', 'custom:ad-school', 'custom:ad-school'], undefined, undefined],
     ])
     // Without scenes the row keeps the good-night and leaving buttons; without those too, now playing stands alone
-    const top = async (config: Record<string, unknown>) => ((await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['scene'], ...config }, createHass(true)))
+    const top = async (config: Record<string, unknown>) => ((await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['scene'], ...config }, createHass(true)))
       .views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
     const night = (await top({})).find(c => c.type === 'custom:ad-row' && c.cards[1]?.type === 'custom:ad-scenes')
     expect(night?.cards[1]).toMatchObject({ entities: [], good_night: {} })
@@ -431,7 +431,7 @@ describe('energy, maintenance, cameras and lists', () => {
   const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('adds energy and maintenance pages, energy in the nav and both linked from Home', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     expect(views.map(v => v.path)).toEqual(expect.arrayContaining(['energy', 'maintenance']))
     const home = cards(views[0]!)
     expect(home.find(c => c.type === 'custom:ad-nav-bar')!.items.map((i: any) => i.path)).toContain('energy')
@@ -440,19 +440,19 @@ describe('energy, maintenance, cameras and lists', () => {
   })
 
   it("puts the heating plans on the climate page, a room's plan also on its room card", async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const climate = cards(views.find(v => v.path === 'climate')!)
     expect(climate.find(c => c.type === 'custom:ad-schedules')!.entities)
       .toEqual(expect.arrayContaining(['schedule.heizplan_wohnbereich', 'schedule.heizplan_bader', 'schedule.heizplan_boost_morgen']))
     const rooms = climate.find(c => c.type === 'custom:ad-climate-rooms')!.groups.flatMap((g: any) => g.rooms)
     expect(rooms.find((r: any) => r.area === 'bad')!.schedules).toEqual(['schedule.heizplan_bader'])
     expect(rooms.find((r: any) => r.area === 'schlafzimmer')!.schedules).toBeUndefined()
-    const hidden = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['schedule'] }, createHass(true))
+    const hidden = await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['schedule'] }, createHass(true))
     expect(cards(hidden.views.find(v => v.path === 'climate')!).some(c => c.type === 'custom:ad-schedules')).toBe(false)
   })
 
   it('takes gas and water from the energy settings, for Home and the energy page', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const meters = [
       { kind: 'gas', meters: ['sensor.gaszahler_verbrauch'], rates: ['sensor.gaszahler_durchfluss'], price: 0.9 },
       { kind: 'water', meters: ['sensor.wasserzahler_verbrauch'], rates: ['sensor.wasserzahler_durchfluss'] },
@@ -462,7 +462,7 @@ describe('energy, maintenance, cameras and lists', () => {
   })
 
   it('energy shows each room with a history of all its power sensors', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const energy = cards(views.find(v => v.path === 'energy')!)
     const graphs = energy.filter(c => c.type === 'custom:ad-history').flatMap(c => c.entities)
     expect(graphs).toContain('sensor.kuche_backofen')
@@ -483,19 +483,19 @@ describe('energy, maintenance, cameras and lists', () => {
   })
 
   it('outdoor areas leave the indoor average; updates are for admins only', async () => {
-    const admin = await generateDashboard({ type: 'custom:auto-dashboard', outdoor_areas: ['garten'], hide_domains: ['weather'] }, createHass(true))
+    const admin = await generateDashboard({ type: 'custom:harmony-strategy', outdoor_areas: ['garten'], hide_domains: ['weather'] }, createHass(true))
     const info = cards(admin.views[0]!).find(c => c.type === 'custom:ad-house-info')!
     expect(info.outdoor).toEqual(['garten'])
     expect(info.areas).not.toContain('garten')
     expect(cards(admin.views.find(v => v.path === 'maintenance')!).map(c => c.source)).toContain('updates')
     const hass = createHass(true)
     hass.user = { id: 'x', name: 'Gast', is_admin: false }
-    const guest = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const guest = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     expect(cards(guest.views.find(v => v.path === 'maintenance')!).map(c => c.source)).not.toContain('updates')
   })
 
   it('cameras get their own page in the nav; to-do lists stay on Home; hide_pages removes the new pages', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const home = cards(views[0]!)
     expect(home.find(c => c.type === 'picture-entity')).toBeUndefined()
     expect(home.find(c => c.type === 'custom:ad-nav-bar')!.items.map((i: any) => i.path)).toContain('cameras')
@@ -508,7 +508,7 @@ describe('energy, maintenance, cameras and lists', () => {
     expect(door).toHaveLength(1)
     expect(door[0]).toMatchObject({ entity: 'camera.haustur_standardauflosung' })
     const hass = createHass(true)
-    const ruled = await generateDashboard({ type: 'custom:auto-dashboard', users: { [hass.user!.id]: { hide_pages: ['energy', 'maintenance', 'cameras'] } } }, hass)
+    const ruled = await generateDashboard({ type: 'custom:harmony-strategy', users: { [hass.user!.id]: { hide_pages: ['energy', 'maintenance', 'cameras'] } } }, hass)
     expect(ruled.views.map(v => v.path)).not.toContain('cameras')
     expect(ruled.views.map(v => v.path)).not.toContain('energy')
     expect(ruled.views.map(v => v.path)).not.toContain('maintenance')
@@ -517,38 +517,38 @@ describe('energy, maintenance, cameras and lists', () => {
 
 describe('primary color', () => {
   it('reaches every card, and an invalid value is ignored', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: '#0ea5e9' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', primary_color: '#0ea5e9' }, createHass(true))
     const all = views.flatMap(v => (v.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)).filter(c => String(c.type).startsWith('custom:'))
     expect(all.every(c => c.primary_color === '#0ea5e9')).toBe(true)
-    const bad = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: 'blau' }, createHass(true))
+    const bad = await generateDashboard({ type: 'custom:harmony-strategy', primary_color: 'blau' }, createHass(true))
     expect(JSON.stringify(bad.views)).not.toContain('primary_color')
     expect(bad.views[0]!.background).toBeUndefined()
     expect(views.every(v => String(v.background).startsWith('light-dark('))).toBe(true)
-    const dark = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: '#0ea5e9', theme: 'dark' }, createHass(true))
+    const dark = await generateDashboard({ type: 'custom:harmony-strategy', primary_color: '#0ea5e9', theme: 'dark' }, createHass(true))
     expect(dark.views[0]!.background).toMatch(/^rgb\(/)
   })
 
   it('gives glass a lit backdrop, with or without an accent', async () => {
-    const plain = await generateDashboard({ type: 'custom:auto-dashboard', glass: true, theme: 'dark' }, createHass(true))
+    const plain = await generateDashboard({ type: 'custom:harmony-strategy', glass: true, theme: 'dark' }, createHass(true))
     expect(plain.views[0]!.background).toMatch(/^radial-gradient\(.*#0f172a$/)
-    const tinted = await generateDashboard({ type: 'custom:auto-dashboard', glass: true, primary_color: '#0ea5e9' }, createHass(true))
+    const tinted = await generateDashboard({ type: 'custom:harmony-strategy', glass: true, primary_color: '#0ea5e9' }, createHass(true))
     expect(tinted.views.every(v => /^radial-gradient\(.*light-dark\(/.test(String(v.background)))).toBe(true)
   })
 
   it('hands a background image to HA in its own format, also instead of the glass light', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', glass: true, theme: 'dark', background_image: ' media-source://image_upload/abc ' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', glass: true, theme: 'dark', background_image: ' media-source://image_upload/abc ' }, createHass(true))
     expect(views.every(v => JSON.stringify(v.background) === JSON.stringify({
       image: 'media-source://image_upload/abc', opacity: 55, size: 'cover', alignment: 'center', repeat: 'no-repeat', attachment: 'fixed',
     }))).toBe(true)
-    const auto = await generateDashboard({ type: 'custom:auto-dashboard', background_image: '/local/garten.jpg' }, createHass(true))
+    const auto = await generateDashboard({ type: 'custom:harmony-strategy', background_image: '/local/garten.jpg' }, createHass(true))
     expect(auto.views[0]!.background).toMatchObject({ image: '/local/garten.jpg', opacity: 60 })
-    const blank = await generateDashboard({ type: 'custom:auto-dashboard', background_image: '  ' }, createHass(true))
+    const blank = await generateDashboard({ type: 'custom:harmony-strategy', background_image: '  ' }, createHass(true))
     expect(blank.views[0]!.background).toBeUndefined()
   })
 
   it("gives a room's page its own picture, the other pages keep the dashboard's", async () => {
     const { views } = await generateDashboard({
-      type: 'custom:auto-dashboard', theme: 'dark', background_image: '/local/garten.jpg',
+      type: 'custom:harmony-strategy', theme: 'dark', background_image: '/local/garten.jpg',
       rooms: { kuche: { background_image: ' media-source://image_upload/kueche ' }, wohnzimmer: { background_image: ' ' } },
     }, createHass(true))
     const bg = (path: string) => (views.find(v => v.path === path)!.background as { image?: string }).image
@@ -556,14 +556,14 @@ describe('primary color', () => {
     expect(bg('area-wohnzimmer')).toBe('/local/garten.jpg')
     expect(bg('home')).toBe('/local/garten.jpg')
     // Without a dashboard picture only that room gets one
-    const alone = await generateDashboard({ type: 'custom:auto-dashboard', rooms: { kuche: { background_image: '/local/kueche.jpg' } } }, createHass(true))
+    const alone = await generateDashboard({ type: 'custom:harmony-strategy', rooms: { kuche: { background_image: '/local/kueche.jpg' } } }, createHass(true))
     expect(alone.views.find(v => v.path === 'area-kuche')!.background).toMatchObject({ image: '/local/kueche.jpg', opacity: 60 })
     expect(alone.views.find(v => v.path === 'home')!.background).toBeUndefined()
   })
 
   it("gives a page its own picture, the other pages keep the dashboard's", async () => {
     const { views } = await generateDashboard({
-      type: 'custom:auto-dashboard', background_image: '/local/garten.jpg',
+      type: 'custom:harmony-strategy', background_image: '/local/garten.jpg',
       pages: { music: { background_image: ' /local/konzert.jpg ' }, climate: { background_image: '/local/winter.jpg' }, lights: { background_image: ' ' } },
     }, createHass(true))
     const bg = (path: string) => (views.find(v => v.path === path)?.background as { image?: string } | undefined)?.image
@@ -579,7 +579,7 @@ describe('room settings, own cards and energy settings', () => {
 
   it('applies hidden groups, order and own cards on the room page', async () => {
     const config = {
-      type: 'custom:auto-dashboard',
+      type: 'custom:harmony-strategy',
       hide_entities: ['light.wohnzimmer_stehlampe'],
       rooms: {
         wohnzimmer: {
@@ -607,7 +607,7 @@ describe('room settings, own cards and energy settings', () => {
   })
 
   it('passes the energy settings to the house cards', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const sources = { grid: ['sensor.netz_leistung'], solar: ['sensor.pv_leistung'] }
     expect(cards(views[0]!).find(c => c.type === 'custom:ad-house-info')!.power_sources).toEqual(sources)
     expect(cards(views.find(v => v.path === 'energy')!).find(c => c.variant === 'house')!.power_sources).toEqual(sources)
@@ -616,30 +616,30 @@ describe('room settings, own cards and energy settings', () => {
   it('without access to the energy settings the rooms still count', async () => {
     const hass = createHass(true)
     hass.callWS = async () => { throw new Error('unauthorized') }
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     expect(views.map(v => v.path)).toContain('energy')
     expect(cards(views[0]!).find(c => c.type === 'custom:ad-house-info')!.power_sources).toBeUndefined()
   })
 
   it('ha_colors: false reaches the nav bar', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', primary_color: '#14b8a6', ha_colors: false }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', primary_color: '#14b8a6', ha_colors: false }, createHass(true))
     expect(cards(views[0]!).find(c => c.type === 'custom:ad-nav-bar')).toMatchObject({ ha_colors: false })
   })
 
   it('gives the nav bar the shown rooms for the quick search, and search: false takes it away', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', areas: ['wohnzimmer', 'kuche'], hide_domains: ['camera'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', areas: ['wohnzimmer', 'kuche'], hide_domains: ['camera'] }, createHass(true))
     const search = cards(views[0]!).find(c => c.type === 'custom:ad-nav-bar')!.search
     expect(search.rooms.map((r: any) => r.id).sort()).toEqual(['kuche', 'wohnzimmer'])
     expect(search.areas.sort()).toEqual(['kuche', 'wohnzimmer'])
     expect(search.hide).toMatchObject({ domains: ['camera'] })
-    const off = await generateDashboard({ type: 'custom:auto-dashboard', search: false }, createHass(true))
+    const off = await generateDashboard({ type: 'custom:harmony-strategy', search: false }, createHass(true))
     expect(cards(off.views[0]!).find(c => c.type === 'custom:ad-nav-bar')!.search).toBeUndefined()
   })
 })
 
 describe('hand-written YAML', () => {
   it('hide_areas as a single name hides exactly that room', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_areas: 'bad' as unknown as string[] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_areas: 'bad' as unknown as string[] }, createHass(true))
     const paths = views.map(v => v.path)
     expect(paths).not.toContain('area-bad')
     expect(paths).toContain('area-garage')
@@ -647,7 +647,7 @@ describe('hand-written YAML', () => {
 })
 
 describe('to-do lists', () => {
-  const generate = (config: Record<string, unknown>, hass = createHass(true)) => generateDashboard({ type: 'custom:auto-dashboard', ...config }, hass)
+  const generate = (config: Record<string, unknown>, hass = createHass(true)) => generateDashboard({ type: 'custom:harmony-strategy', ...config }, hass)
   const listsCard = async (config: Record<string, unknown>, hass?: ReturnType<typeof createHass>) => {
     const page = (await generate(config, hass)).views.find(v => v.path === 'lists')
     return page && (page.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-lists')
@@ -692,7 +692,7 @@ describe('appliances and TVs', () => {
   const cardsOf = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
 
   it('gives each room its appliance cards and takes their read-outs out of the groups', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const kitchen = cardsOf(views.find(v => v.path === 'area-kuche')!)
     expect(kitchen.filter(c => c.type === 'custom:ad-appliance').map(c => c.appliance.name)).toEqual(['Geschirrspüler'])
     const tiles = kitchen.filter(c => c.type === 'custom:ad-tile').map(c => c.entity)
@@ -708,7 +708,7 @@ describe('appliances and TVs', () => {
   })
 
   it('opens the washer buttons from its card, and leaves a plug-only dryer to its socket', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }] }, createHass(true))
     const cellar = cardsOf(views.find(v => v.path === 'area-waschkeller')!)
     const byName = (name: string) => cellar.find(c => c.type === 'custom:ad-appliance' && c.appliance.name === name)!
     expect(byName('Waschmaschine').settings.entities).toEqual(expect.arrayContaining(['button.waschmaschine_zyklus_anhalten', 'button.waschmaschine_zyklus_fortsetzen']))
@@ -718,13 +718,13 @@ describe('appliances and TVs', () => {
   })
 
   it('lists every appliance on Home, each showing only while it is busy', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', appliances: [{ status: 'sensor.trockner_leistung', name: 'Trockner' }] }, createHass(true))
     const home = cardsOf(views[0]!).filter(c => c.type === 'custom:ad-appliance')
     expect(home.map(c => [c.appliance.name, c.only_active])).toEqual([['Geschirrspüler', true], ['Trockner', true], ['Waschmaschine', true]])
   })
 
   it('shows one TV card per set and leaves both players off the room page', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const living = cardsOf(views.find(v => v.path === 'area-wohnzimmer')!)
     expect(living.filter(c => c.type === 'custom:ad-tv').map(c => c.tv.entity)).toEqual(['media_player.tv_wohnzimmer'])
     expect(living.filter(c => c.type === 'custom:ad-tile').map(c => c.entity).filter(id => id.includes('tv_wohnzimmer'))).toEqual([])
@@ -733,12 +733,12 @@ describe('appliances and TVs', () => {
   it('puts the TV first in the media of its room, and gives a room with only a TV a media group for it', async () => {
     const sectionsOf = (view: Record<string, any>) => view.sections as { cards: Record<string, any>[] }[]
     const hass = createHass(true)
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     const media = sectionsOf(views.find(v => v.path === 'area-wohnzimmer')!).find(s => s.cards[0]?.title === 'Medien')!
     expect(media.cards[1]).toMatchObject({ type: 'custom:ad-tv' })
     expect(media.cards.slice(2).every(c => c.type === 'custom:ad-tile')).toBe(true)
     // Without the speakers, the TV still sits under its heading
-    const only = await generateDashboard({ type: 'custom:auto-dashboard', hide_entities: Object.keys(hass.states).filter(id => id.startsWith('media_player.') && !id.startsWith('media_player.tv_')) }, hass)
+    const only = await generateDashboard({ type: 'custom:harmony-strategy', hide_entities: Object.keys(hass.states).filter(id => id.startsWith('media_player.') && !id.startsWith('media_player.tv_')) }, hass)
     const alone = sectionsOf(only.views.find(v => v.path === 'area-wohnzimmer')!).find(s => s.cards.some(c => c.type === 'custom:ad-tv'))!
     expect(alone.cards.map(c => c.type)).toEqual(['custom:ad-group-heading', 'custom:ad-tv'])
     expect(alone.cards[0]).toMatchObject({ title: 'Medien' })
@@ -749,14 +749,14 @@ describe('calendar page', () => {
   const cardsOf = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
 
   it('collects every calendar on its own page in the nav', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const page = views.find(v => v.path === 'calendar')!
     expect(cardsOf(page).find(c => c.type === 'custom:ad-calendar')!.entities).toEqual(expect.arrayContaining(['calendar.familie', 'calendar.abfall', 'calendar.feiertage', 'calendar.dhl_zustellungen', 'calendar.parcel_aggregator_deliveries']))
     expect(cardsOf(views[0]!).find(c => c.type === 'custom:ad-nav-bar')!.items.map((i: { path: string }) => i.path)).toContain('calendar')
   })
 
   it('gives each pupil a school card on Home and in their room, and keeps the timetables off the calendar page', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const home = cardsOf(views[0]!)
     const row = home.find(c => c.type === 'custom:ad-row' && c.cards.some((k: { type: string }) => k.type === 'custom:ad-school'))!
     expect(row.cards.map((c: { school: { name: string }; path: string }) => [c.school.name, c.path])).toEqual([['Leni', 'area-kinderzimmer'], ['Mia', 'area-kinderzimmer'], ['Tom', 'area-kinderzimmer']])
@@ -775,17 +775,17 @@ describe('calendar page', () => {
   it('hides status chips for everyone, and more for one user', async () => {
     const hass = createHass(true)
     const bar = (views: Record<string, unknown>[], path = 'home') => cardsOf(views.find(v => v.path === path)!).find(c => c.type === 'custom:ad-status-bar')!
-    const all = await generateDashboard({ type: 'custom:auto-dashboard', hide_chips: ['unavailable'] }, hass)
+    const all = await generateDashboard({ type: 'custom:harmony-strategy', hide_chips: ['unavailable'] }, hass)
     expect(bar(all.views).hide_chips).toEqual(['unavailable'])
     expect(bar(all.views, 'area-kuche').hide_chips).toEqual(['unavailable'])
-    const ruled = await generateDashboard({ type: 'custom:auto-dashboard', hide_chips: 'unavailable', users: { [hass.user!.id]: { hide_chips: ['battery', 'school'] } } } as never, hass)
+    const ruled = await generateDashboard({ type: 'custom:harmony-strategy', hide_chips: 'unavailable', users: { [hass.user!.id]: { hide_chips: ['battery', 'school'] } } } as never, hass)
     expect(bar(ruled.views).hide_chips).toEqual(['unavailable', 'battery', 'school'])
     expect(bar(ruled.views).schools).toBeUndefined()
-    expect(bar((await generateDashboard({ type: 'custom:auto-dashboard' }, hass)).views).hide_chips).toBeUndefined()
+    expect(bar((await generateDashboard({ type: 'custom:harmony-strategy' }, hass)).views).hide_chips).toBeUndefined()
   })
 
   it('leaves the school cards or chips off Home when switched off, the room keeps its card', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', school_home: false, school_chips: false }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', school_home: false, school_chips: false }, createHass(true))
     const home = cardsOf(views[0]!)
     expect(home.some(c => c.type === 'custom:ad-school' || (c.type === 'custom:ad-row' && c.cards.some((k: { type: string }) => k.type === 'custom:ad-school')))).toBe(false)
     expect(home.find(c => c.type === 'custom:ad-status-bar')!.schools).toBeUndefined()
@@ -793,17 +793,17 @@ describe('calendar page', () => {
   })
 
   it('takes the picked calendars, and drops the page with hide_domains or a user rule', async () => {
-    const picked = await generateDashboard({ type: 'custom:auto-dashboard', calendars: ['calendar.abfall'] }, createHass(true))
+    const picked = await generateDashboard({ type: 'custom:harmony-strategy', calendars: ['calendar.abfall'] }, createHass(true))
     expect(cardsOf(picked.views.find(v => v.path === 'calendar')!).find(c => c.type === 'custom:ad-calendar')!.entities).toEqual(['calendar.abfall'])
-    const hidden = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['calendar'] }, createHass(true))
+    const hidden = await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['calendar'] }, createHass(true))
     expect(hidden.views.map(v => v.path)).not.toContain('calendar')
     const hass = createHass(true)
-    const ruled = await generateDashboard({ type: 'custom:auto-dashboard', users: { [hass.user!.id]: { hide_pages: ['calendar'] } } }, hass)
+    const ruled = await generateDashboard({ type: 'custom:harmony-strategy', users: { [hass.user!.id]: { hide_pages: ['calendar'] } } }, hass)
     expect(ruled.views.map(v => v.path)).not.toContain('calendar')
   })
 
   it('lets the calendar card change events unless calendar_edit is false', async () => {
-    const card = async (extra = {}) => cardsOf((await generateDashboard({ type: 'custom:auto-dashboard', ...extra }, createHass(true))).views.find(v => v.path === 'calendar')!).find(c => c.type === 'custom:ad-calendar')!
+    const card = async (extra = {}) => cardsOf((await generateDashboard({ type: 'custom:harmony-strategy', ...extra }, createHass(true))).views.find(v => v.path === 'calendar')!).find(c => c.type === 'custom:ad-calendar')!
     expect((await card()).edit).toBeUndefined()
     expect((await card({ calendar_edit: false })).edit).toBe(false)
   })
@@ -811,7 +811,7 @@ describe('calendar page', () => {
 
 describe('face', () => {
   const navFace = async (config: Record<string, unknown>, hass = createHass(true)) => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, hass)
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, hass)
     const nav = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-nav-bar')!
     return nav.face
   }
@@ -926,19 +926,19 @@ describe('cameras', () => {
 describe('kiosk mode', () => {
   it('hands the kiosk-mode options on to the generated dashboard', async () => {
     const kiosk_mode = { user_settings: [{ users: ['tv'], kiosk: true }] }
-    expect((await generateDashboard({ type: 'custom:auto-dashboard', kiosk_mode }, createHass(true)) as any).kiosk_mode).toEqual(kiosk_mode)
-    expect('kiosk_mode' in await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))).toBe(false)
+    expect((await generateDashboard({ type: 'custom:harmony-strategy', kiosk_mode }, createHass(true)) as any).kiosk_mode).toEqual(kiosk_mode)
+    expect('kiosk_mode' in await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))).toBe(false)
   })
 
   it('keeps the options when the editor saves', () => {
-    expect(cleanConfig({ type: 'custom:auto-dashboard', kiosk_mode: { hide_header: true } }).kiosk_mode).toEqual({ hide_header: true })
+    expect(cleanConfig({ type: 'custom:harmony-strategy', kiosk_mode: { hide_header: true } }).kiosk_mode).toEqual({ hide_header: true })
   })
 })
 
 describe('own cards on pages', () => {
   const md = (content: string) => ({ type: 'markdown', content })
   const sectionsOf = async (config: Record<string, unknown>, path: string) => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
     return (views.find(v => v.path === path) as any).sections.map((s: any) => s.cards.map((c: any) => c.content ?? c.type))
   }
 
@@ -962,7 +962,7 @@ describe('own cards on pages', () => {
   })
 
   it('drops empty pages when the editor saves', () => {
-    expect(cleanConfig({ type: 'custom:auto-dashboard', pages: { home: { cards: { top: [] } }, lights: { cards: { bottom: [md('x')], top: [] } } } }).pages)
+    expect(cleanConfig({ type: 'custom:harmony-strategy', pages: { home: { cards: { top: [] } }, lights: { cards: { bottom: [md('x')], top: [] } } } }).pages)
       .toEqual({ lights: { cards: { bottom: [md('x')] } } })
   })
 })
@@ -990,7 +990,7 @@ describe('own cards side by side', () => {
 
   it('puts several cards next to each other below the header', async () => {
     const pages = { maintenance: { cards: { top: [{ type: 'gauge' }, { type: 'markdown', content: 'x' }] } } }
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', pages } as any, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', pages } as any, createHass(true))
     const sections = (views.find(v => v.path === 'maintenance') as any).sections
     expect(sections.slice(1, 3)).toEqual([
       { type: 'grid', column_span: 2, cards: [{ type: 'gauge', grid_options: full }] },

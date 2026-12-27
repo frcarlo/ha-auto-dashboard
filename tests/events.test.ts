@@ -233,7 +233,7 @@ describe('strategy', () => {
   const statusBars = (views: any[]) => views.flatMap(v => (v.sections ?? []).flatMap((s: any) => s.cards ?? [])).filter((c: any) => c.type === 'custom:ad-status-bar')
 
   it('gives Home the sources and a room its CO₂ sensor', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', co2_limit: 1000 }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', co2_limit: 1000 }, createHass(true))
     const home = statusBars(views.filter(v => v.path === 'home'))[0]
     expect(home.events.waste).toHaveLength(3)
     expect(home.events.co2).toEqual(['sensor.wohnzimmer_co2'])
@@ -261,14 +261,14 @@ describe('strategy', () => {
     sensor('sensor.raum_feuchte')
     const weather = Object.keys(hass.states).find(id => id.startsWith('weather.'))!
     hass.entities[weather] = { ...hass.entities[weather], entity_id: weather, device_id: 'owm' }
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     const home = statusBars(views.filter(v => v.path === 'home'))[0]
     expect(home.events.humidity).toContain('sensor.raum_feuchte')
     expect(home.events.humidity).not.toContain('sensor.owm_feuchte')
   })
 
   it('drops what is hidden for everyone', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', hide_chips: ['waste', 'co2', 'window_heat'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_chips: ['waste', 'co2', 'window_heat'] }, createHass(true))
     const home = statusBars(views.filter(v => v.path === 'home'))[0]
     expect(home.events.waste).toBeUndefined()
     expect(home.events.co2).toBeUndefined()

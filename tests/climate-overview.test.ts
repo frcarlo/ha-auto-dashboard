@@ -5,7 +5,7 @@ import { createHass } from '../dev/mock'
 import type { HomeAssistant } from '../src/types'
 
 const climateRooms = async (config: Record<string, unknown> = {}, hass = createHass(true)) => {
-  const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, hass)
+  const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, hass)
   const unpack = (c: Record<string, any>): Record<string, any>[] => [c, ...((c.cards as Record<string, any>[] | undefined) ?? []).flatMap(unpack)]
   const cards = (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack)
   return cards.find(c => c.type === 'custom:ad-climate-rooms')!

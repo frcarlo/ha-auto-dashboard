@@ -4,7 +4,7 @@ import { generateDashboard } from '../src/strategy'
 import { createHass } from '../dev/mock'
 import type { StrategyConfig } from '../src/types'
 
-const base: StrategyConfig = { type: 'custom:auto-dashboard', theme: 'dark', favorites: ['light.flur'], face: { style: 'clock', after: 120 } }
+const base: StrategyConfig = { type: 'custom:harmony-strategy', theme: 'dark', favorites: ['light.flur'], face: { style: 'clock', after: 120 } }
 
 /** The mock hass with a user's own settings stored for this dashboard */
 function hassWith(value: unknown, calls: Record<string, unknown>[] = []) {
@@ -99,7 +99,7 @@ describe('own cards for one user', () => {
   const md = (content: string) => ({ type: 'markdown', content })
 
   it("come after the dashboard's own cards, page by page", () => {
-    const config: StrategyConfig = { type: 'custom:auto-dashboard', pages: { home: { cards: { top: [md('admin')] } } } }
+    const config: StrategyConfig = { type: 'custom:harmony-strategy', pages: { home: { cards: { top: [md('admin')] } } } }
     const merged = withPersonal(config, { pages: { home: { cards: { top: [md('mine')], bottom: [md('end')] } }, lights: { cards: { top: [md('licht')] } } } })
     expect(merged.pages).toEqual({
       home: { cards: { top: [md('admin'), md('mine')], bottom: [md('end')] } },
@@ -119,7 +119,7 @@ describe('own cards for one user', () => {
     const ws = hass.callWS!
     hass.callWS = async <T,>(msg: Record<string, unknown>) =>
       msg.type === 'frontend/get_user_data' && msg.key === key ? { value: { pages: { maintenance: { cards: { top: [md('mine')] } } } } } as T : ws<T>(msg)
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, hass)
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
     const maintenance = views.find(v => v.path === 'maintenance') as any
     expect(maintenance.sections[1].cards).toEqual([{ ...md('mine'), grid_options: { columns: 'full' } }])
   })

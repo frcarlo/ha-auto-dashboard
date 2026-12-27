@@ -1,6 +1,6 @@
 <img src="https://raw.githubusercontent.com/frcarlo/ha-auto-dashboard/main/assets/icon.png" width="96" height="96" alt="">
 
-# HA Auto Dashboard
+# HArmony Strategy
 
 A Lovelace dashboard strategy that builds the whole dashboard from your areas, floors, devices and entities. The idea is the same as Dwains Dashboard, without blueprints and add-on cards. The look comes from HArmony: a slate palette, an indigo accent, an amber glow for lights and round status buttons. Paper (graphite and one orange, flat) and Noir (near black with a warm glow, see below) are the other two.
 
@@ -138,21 +138,22 @@ Requires Home Assistant 2026.5 or newer.
 
 1. Open HACS → menu at the top right → **Custom repositories**.
 2. Enter `https://github.com/frcarlo/ha-auto-dashboard`, type **Dashboard**, add.
-3. Search for **Auto Dashboard** and download it. HACS adds the resource itself.
+3. Search for **HArmony Strategy** and download it. HACS adds the resource itself.
 4. Reload the browser (Ctrl+Shift+R), or reset the frontend cache in the companion app.
-5. **Settings → Dashboards → Add dashboard**. **Auto Dashboard** now appears under **Community dashboards**. Pick it, give it a name, done.
+5. **Settings → Dashboards → Add dashboard**. **HArmony Strategy** now appears under **Community dashboards**. Pick it, give it a name, done.
 
 Updates then arrive like for any HACS plugin.
 
 ### Manual
 
-1. Copy `auto-dashboard.js` from the [latest release](https://github.com/frcarlo/ha-auto-dashboard/releases/latest) to `/config/www/auto-dashboard/`.
-2. **Settings → Dashboards → Resources** → `/local/auto-dashboard/auto-dashboard.js?v=0.1.0`, type **JavaScript module**. Raise the version number with every update, otherwise the old file stays cached for up to 31 days.
+1. Copy `harmony-strategy.js` from the [latest release](https://github.com/frcarlo/ha-auto-dashboard/releases/latest) to `/config/www/harmony-strategy/`.
+2. **Settings → Dashboards → Resources** → `/local/harmony-strategy/harmony-strategy.js?v=0.1.0`, type **JavaScript module**. Raise the version number with every update, otherwise the old file stays cached for up to 31 days.
 3. Reload the browser, then create the dashboard through **Add dashboard** as above. Alternatively create an empty dashboard and put this in its raw configuration:
    ```yaml
    strategy:
-     type: custom:auto-dashboard
+     type: custom:harmony-strategy
    ```
+   Until 0.1.5 it was called Auto Dashboard: dashboards with `type: custom:auto-dashboard` keep working unchanged.
 
 ### Theme (optional)
 
@@ -166,7 +167,7 @@ All options, all optional:
 
 ```yaml
 strategy:
-  type: custom:auto-dashboard
+  type: custom:harmony-strategy
   title: Home              # otherwise the name under Settings → Dashboards
   theme: auto              # auto | dark | light, auto follows HA's dark mode
   look: harmony            # harmony | paper: graphite with orange for what is on, flat cards with a hairline, Archivo typeface
@@ -339,7 +340,7 @@ For each HA user you can set what they see and may operate:
 
 ```yaml
 strategy:
-  type: custom:auto-dashboard
+  type: custom:harmony-strategy
   users:
     leni:                          # first name, full name or user ID
       areas: [leni_room, living_room]
@@ -409,7 +410,7 @@ The test page (`dev/`) renders the generated views roughly like HA's sections vi
 
 ## Release
 
-Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the version, builds and attaches `auto-dashboard.js` to the release. HACS downloads the file from there.
+Publish a GitHub release with tag `vX.Y.Z`. The `release.yml` workflow sets the version, builds and attaches `harmony-strategy.js` to the release. HACS downloads the file from there.
 
 ## Credits
 

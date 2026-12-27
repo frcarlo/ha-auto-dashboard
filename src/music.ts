@@ -245,7 +245,7 @@ export function fetchLyrics(title: string, artist: string, album?: string, durat
   const key = `${artist}\n${title}`.toLowerCase()
   const cached = lyricsCache.get(key)
   if (cached) return cached
-  const headers = { 'Lrclib-Client': 'Auto Dashboard (https://github.com/frcarlo/ha-auto-dashboard)' }
+  const headers = { 'Lrclib-Client': 'HArmony Strategy (https://github.com/frcarlo/ha-auto-dashboard)' }
   const ask = async <T>(path: string, params: Record<string, string | undefined>): Promise<T | null> => {
     const query = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1]))
     const res = await get(`${LRCLIB}/${path}?${query}`, { headers })

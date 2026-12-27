@@ -5,7 +5,7 @@ import { areaEntities } from '../src/model'
 import { createHass } from '../dev/mock'
 
 const roomCards = async (area: string, config: Record<string, unknown> = {}) => {
-  const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+  const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
   const view = views.find(v => v.path === `area-${area}`)!
   return (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
 }
@@ -18,7 +18,7 @@ describe('device cards', () => {
     expect(devices[0]!.device.main).toBe('switch.kaffeemaschine_power')
     expect(devices[0]!.area_name).toBe('Küche')
     // Next to the dishwasher, under one heading
-    const section = (await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))).views
+    const section = (await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))).views
       .find(v => v.path === 'area-kuche')!.sections as { cards: Record<string, any>[] }[]
     const devicesSection = section.find(s => s.cards.some(c => c.type === 'custom:ad-device'))!
     expect(devicesSection.cards.some(c => c.type === 'custom:ad-appliance')).toBe(true)

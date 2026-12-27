@@ -4,8 +4,10 @@
 // built anew when it differs from the one shown, so with the page carried along nothing changes when nothing did.
 
 /** The view strategy's type, as HA's config names it, and its element's name */
-export const VIEW_STRATEGY_TYPE = 'auto-dashboard-view'
+export const VIEW_STRATEGY_TYPE = 'harmony-strategy-view'
 export const VIEW_STRATEGY_TAG = `ll-strategy-view-${VIEW_STRATEGY_TYPE}`
+/** The view strategy's element under the name it had before, for pages saved back then */
+export const LEGACY_VIEW_STRATEGY_TAG = 'll-strategy-view-auto-dashboard-view'
 
 type View = Record<string, unknown>
 

@@ -54,7 +54,7 @@ describe('weather', () => {
   it('puts the weather card on Home instead of the outside tile; inside stays', async () => {
     const cards = (view: Record<string, unknown>) => (view.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(c => c.type === 'custom:ad-row' ? c.cards : [c])
     const { views } = await generateDashboard({
-      type: 'custom:auto-dashboard', outdoor_areas: ['garten'], weather_warnings: ['binary_sensor.warning_mulheim_1'], forecast_days: 5,
+      type: 'custom:harmony-strategy', outdoor_areas: ['garten'], weather_warnings: ['binary_sensor.warning_mulheim_1'], forecast_days: 5,
       weather_sensors: { temperature: 'sensor.aussen_temperatur', humidity: 'sensor.gibt_es_nicht' },
     }, createHass(true))
     const home = cards(views[0]!)
@@ -69,7 +69,7 @@ describe('weather', () => {
     expect(info.areas).not.toContain('garten')
     expect(home.find(c => c.type === 'custom:ad-header')!.weather).toBe(false)
 
-    const without = cards((await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['weather'], outdoor_areas: ['garten'] }, createHass(true))).views[0]!)
+    const without = cards((await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['weather'], outdoor_areas: ['garten'] }, createHass(true))).views[0]!)
     expect(without.some(c => c.type === 'custom:ad-weather')).toBe(false)
     expect(without.find(c => c.type === 'custom:ad-house-info')!.outdoor).toEqual(['garten'])
   })
@@ -103,7 +103,7 @@ describe('hourly forecast', () => {
 
   it('passes the hours to the weather card, none when turned off', async () => {
     const weather = async (config: Record<string, unknown>) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
       const unpack = (c: Record<string, any>): Record<string, any>[] => [c, ...((c.cards as Record<string, any>[] | undefined) ?? []).flatMap(unpack)]
       return (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).flatMap(unpack).find(c => c.type === 'custom:ad-weather')!
     }

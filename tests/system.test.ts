@@ -78,7 +78,7 @@ describe('health', () => {
 describe('maintenance page', () => {
   const page = async (admin: boolean) => {
     const hass = createHass(true)
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, { ...hass, user: { ...hass.user!, is_admin: admin } })
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, { ...hass, user: { ...hass.user!, is_admin: admin } })
     const nav = (views[0] as any).sections.flatMap((s: any) => s.cards).find((c: any) => c.type === 'custom:ad-nav-bar')
     const view = views.find(v => v.path === 'maintenance') as any
     const sources = view.sections.flatMap((s: any) => s.cards).filter((c: any) => c.source).map((c: any) => c.source)

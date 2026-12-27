@@ -124,7 +124,7 @@ describe('TV apps', () => {
 
   it('hands the apps to the TV card', async () => {
     const { generateDashboard } = await import('../src/strategy')
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', tv_apps: ['magenta', 'prime'] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', tv_apps: ['magenta', 'prime'] }, createHass(true))
     const tv = (views.find(v => v.path === 'area-wohnzimmer')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-tv')!
     expect(tv.apps.map((a: { name: string }) => a.name)).toEqual(['MagentaTV', 'Prime Video'])
   })

@@ -8,7 +8,7 @@ describe('pages as view strategies', () => {
     const [view] = asViewStrategies([page])
     expect(view).toEqual({
       title: 'Küche', path: 'area-kuche', icon: 'mdi:stove', subview: true, type: 'sections',
-      strategy: { type: 'custom:auto-dashboard-view', view: page },
+      strategy: { type: 'custom:harmony-strategy-view', view: page },
     })
   })
 

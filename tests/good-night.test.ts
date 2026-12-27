@@ -113,7 +113,7 @@ describe('good-night in the dashboard', () => {
     .flatMap((c: any) => [c, ...(c.cards ?? [])])
 
   it('puts the button first in Home\'s scenes row and the window on the nav bar', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', good_night: { scene: 'scene.esszimmer_abendessen' } }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', good_night: { scene: 'scene.esszimmer_abendessen' } }, createHass(true))
     const scenes = cards(views, 'home').find((c: any) => c.type === 'custom:ad-scenes')
     expect(scenes.good_night.scene).toBe('scene.esszimmer_abendessen')
     // The night scene sits behind the button, not beside it
@@ -123,7 +123,7 @@ describe('good-night in the dashboard', () => {
   })
 
   it('leaves "Leave home" alone with good_night: false, and goes with leave_home: false too', async () => {
-    const home = async (config: Record<string, unknown>) => cards((await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))).views, 'home')
+    const home = async (config: Record<string, unknown>) => cards((await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))).views, 'home')
     const onlyLeave = (await home({ good_night: false })).find((c: any) => c.type === 'custom:ad-scenes').good_night
     expect(onlyLeave).toMatchObject({ night: false, leave: true })
     const none = await home({ good_night: false, leave_home: false })

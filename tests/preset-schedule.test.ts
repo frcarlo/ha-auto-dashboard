@@ -57,7 +57,7 @@ describe('preset schedule', () => {
   })
 
   it('shows the integration on the climate page in place of the schedule helpers', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true, { presetSchedule: true }))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true, { presetSchedule: true }))
     const climate = cards(views.find((v: any) => v.path === 'climate')!)
     expect(climate.some(c => c.type === 'custom:ad-schedules')).toBe(false)
     const card = climate.find(c => c.type === 'custom:ad-preset-schedule')!
@@ -66,7 +66,7 @@ describe('preset schedule', () => {
     expect(rooms.find((r: any) => r.area === 'bad')).toMatchObject({ zone: 'sensor.bader_preset' })
     expect(rooms.find((r: any) => r.area === 'bad').schedules).toBeUndefined()
     expect(rooms.find((r: any) => r.area === 'schlafzimmer')).toMatchObject({ zone: 'sensor.schlafzimmer_preset' })
-    const hidden = await generateDashboard({ type: 'custom:auto-dashboard', hide_domains: ['schedule'] }, createHass(true, { presetSchedule: true }))
+    const hidden = await generateDashboard({ type: 'custom:harmony-strategy', hide_domains: ['schedule'] }, createHass(true, { presetSchedule: true }))
     expect(cards(hidden.views.find((v: any) => v.path === 'climate')!).some(c => c.type === 'custom:ad-preset-schedule')).toBe(false)
   })
 })

@@ -11,7 +11,7 @@ export default defineConfig({
     lib: {
       entry: 'src/index.ts',
       formats: ['es'],
-      fileName: () => 'auto-dashboard.js',
+      fileName: () => 'harmony-strategy.js',
     },
     outDir: 'dist',
     target: 'es2022',

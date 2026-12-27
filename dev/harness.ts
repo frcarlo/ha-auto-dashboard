@@ -31,7 +31,7 @@ const params = new URLSearchParams(location.search)
 let dark = params.get('theme') !== 'light'
 const list = (key: string) => params.get(key)?.split(',').filter(Boolean)
 const config: StrategyConfig = {
-  type: 'custom:auto-dashboard',
+  type: 'custom:harmony-strategy',
   glass: params.has('glass'),
   // ?look=paper, ?look=noir
   look: (params.get('look') ?? undefined) as StrategyConfig['look'],
@@ -359,7 +359,7 @@ if (params.has('editor')) {
   const main = document.getElementById('view')!
   main.style.cssText = 'max-width:560px;margin:24px auto;padding:0 16px'
   const editor: any = document.createElement('ad-strategy-editor')
-  editor.setConfig({ type: 'custom:auto-dashboard' })
+  editor.setConfig({ type: 'custom:harmony-strategy' })
   editor.hass = hass
   const out = document.createElement('pre')
   out.id = 'saved'

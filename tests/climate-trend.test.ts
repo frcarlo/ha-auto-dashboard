@@ -59,7 +59,7 @@ describe('climate trend', () => {
 
   it('is on the climate page unless turned off', async () => {
     const card = async (config: Record<string, unknown>) => {
-      const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, createHass(true))
+      const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, createHass(true))
       return (views.find(v => v.path === 'climate')!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-climate-rooms')!
     }
     expect((await card({})).trend).toBeUndefined()

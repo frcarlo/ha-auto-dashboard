@@ -205,7 +205,7 @@ export class AdArrange extends LitElement {
       // The dashboard is built once per load, so it is built again with the new order
       location.reload()
     } catch (e) {
-      console.warn('auto-dashboard: arranging was not saved', e)
+      console.warn('harmony-strategy: arranging was not saved', e)
       this.error = t(hass, 'arr.error', { error: (e as Error)?.message ?? String(e) })
       this.busy = false
     }

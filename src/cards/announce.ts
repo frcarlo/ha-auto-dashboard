@@ -198,7 +198,7 @@ export class AdAnnounce extends BaseCard<AnnounceCardConfig> {
       if (this.language) this.translated = message
       this.statusTimer = window.setTimeout(() => this.close(), this.translated ? SENT_TRANSLATED_FOR : SENT_FOR)
     } catch (err) {
-      console.warn('auto-dashboard: announcement failed', err)
+      console.warn('harmony-strategy: announcement failed', err)
       this.status = 'failed'
       this.statusTimer = window.setTimeout(() => { this.status = 'idle' }, 3000)
     }

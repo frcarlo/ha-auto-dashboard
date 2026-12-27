@@ -4,7 +4,7 @@ import { browseToItem, cleanTitle, currentLine, fetchLyrics, findMusicPlayers, p
 import { createHass } from '../dev/mock'
 
 const musicCard = async (config: Record<string, unknown> = {}, hass = createHass(true)) => {
-  const { views } = await generateDashboard({ type: 'custom:auto-dashboard', ...config }, hass)
+  const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, hass)
   const page = views.find(v => v.path === 'music')
   const nav = (views[0]!.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards).find(c => c.type === 'custom:ad-nav-bar')!
   return {

@@ -18,7 +18,7 @@ describe('voice satellites', () => {
   })
 
   it('show as one card in their room, their player no longer a tile of its own', async () => {
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     const room = views.find(v => String(v.path).includes('kinderzimmer'))!
     const cards = (room.sections as { cards: Record<string, any>[] }[]).flatMap(s => s.cards)
     expect(cards.filter(c => c.type === 'custom:ad-satellite').map(c => c.satellite.device)).toEqual(['dev-echo'])

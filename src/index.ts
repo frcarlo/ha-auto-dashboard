@@ -1,5 +1,5 @@
 import { shouldRegenerate } from './regenerate'
-import { asViewStrategies, carriedView, VIEW_STRATEGY_TAG } from './view-strategy'
+import { asViewStrategies, carriedView, LEGACY_VIEW_STRATEGY_TAG, VIEW_STRATEGY_TAG } from './view-strategy'
 import { generateDashboard } from './strategy'
 import { AdTile } from './cards/tile'
 import { AdRoomCard } from './cards/room-card'
@@ -77,7 +77,9 @@ declare global {
   }
 }
 
-const STRATEGY_TYPE = 'auto-dashboard'
+const STRATEGY_TYPE = 'harmony-strategy'
+/** The name the strategy had before; dashboards made back then still say custom:auto-dashboard */
+const LEGACY_STRATEGY_TYPE = 'auto-dashboard'
 const REPO_URL = 'https://github.com/frcarlo/ha-auto-dashboard'
 
 const define = (name: string, ctor: CustomElementConstructor) => {
@@ -85,7 +87,7 @@ const define = (name: string, ctor: CustomElementConstructor) => {
 }
 
 // The strategy is registered first and synchronously: HA waits only a few seconds for it.
-define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, class extends HTMLElement {
+class HarmonyStrategy extends HTMLElement {
   static async generate(config: StrategyConfig, hass: HomeAssistant) {
     const dashboard = await generateDashboard(config, hass)
     // Each page carries itself, so HA rebuilding the dashboard on a reconnect leaves unchanged pages as they are
@@ -101,16 +103,21 @@ define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, class extends HTMLElement {
   static async getConfigElement() {
     return document.createElement('ad-strategy-editor')
   }
-})
+}
+define(`ll-strategy-dashboard-${STRATEGY_TYPE}`, HarmonyStrategy)
+define(`ll-strategy-dashboard-${LEGACY_STRATEGY_TYPE}`, class extends HarmonyStrategy {})
 
 // The page each view strategy carries (view-strategy.ts). It changes only with the dashboard, which HA regenerates
 // itself, so registry changes don't regenerate the page on their own
-define(VIEW_STRATEGY_TAG, class extends HTMLElement {
+class CarriedView extends HTMLElement {
   static registryDependencies = []
   static async generate(config: { view?: Record<string, unknown> }) {
     return carriedView(config)
   }
-})
+}
+define(VIEW_STRATEGY_TAG, CarriedView)
+// Pages of a dashboard taken over while it was still called Auto Dashboard
+define(LEGACY_VIEW_STRATEGY_TAG, class extends CarriedView {})
 
 define('ad-tile', AdTile)
 define('ad-room-card', AdRoomCard)
@@ -180,10 +187,10 @@ if (Array.isArray(window.customStrategies) &&
   window.customStrategies.push({
     type: STRATEGY_TYPE,
     strategyType: 'dashboard',
-    name: 'Auto Dashboard',
+    name: 'HArmony Strategy',
     description: 'Erzeugt Räume, Etagen und Übersichten automatisch aus deinen Bereichen und Geräten.',
     documentationURL: REPO_URL,
   })
 }
 
-console.info(`%c AUTO-DASHBOARD %c ${__VERSION__} `, 'background:#6366f1;color:#fff;border-radius:4px 0 0 4px', 'background:#1e293b;color:#f1f5f9;border-radius:0 4px 4px 0')
+console.info(`%c HARMONY-STRATEGY %c ${__VERSION__} `, 'background:#6366f1;color:#fff;border-radius:4px 0 0 4px', 'background:#1e293b;color:#f1f5f9;border-radius:0 4px 4px 0')

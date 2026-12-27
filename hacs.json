@@ -1,6 +1,6 @@
 {
-  "name": "Auto Dashboard",
-  "filename": "auto-dashboard.js",
+  "name": "HArmony Strategy",
+  "filename": "harmony-strategy.js",
   "homeassistant": "2026.5.0",
   "hide_default_branch": true
 }

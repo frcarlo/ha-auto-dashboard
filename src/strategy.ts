@@ -120,7 +120,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
   const scoped = !!(config.areas?.length || config.floors?.length)
   if (scoped && !areas.length) {
     const who = rule ? ` (Nutzer ${hass.user?.name})` : ''
-    throw new Error(`Auto Dashboard: keine Räume mit Geräten für areas ${JSON.stringify(config.areas ?? [])} / floors ${JSON.stringify(config.floors ?? [])}${who}`)
+    throw new Error(`HArmony Strategy: keine Räume mit Geräten für areas ${JSON.stringify(config.areas ?? [])} / floors ${JSON.stringify(config.floors ?? [])}${who}`)
   }
   const areaIds = scoped ? areas.map(a => a.area_id) : undefined
   const all = allEntities(hass, hide, areaIds)

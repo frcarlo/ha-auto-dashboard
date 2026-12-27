@@ -127,10 +127,10 @@ describe('popups in the config and the dashboard', () => {
   it('hands the popups to the nav bar on every page, and none without rules', async () => {
     const navOf = (views: Record<string, any>[]) => views.map(v => (v.sections as { cards: Record<string, any>[] }[])
       .flatMap(s => s.cards).find(c => c.type === 'custom:ad-nav-bar')!)
-    const { views } = await generateDashboard({ type: 'custom:auto-dashboard', popups: [{ trigger: 'binary_sensor.haustur_besucher' }] }, createHass(true))
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy', popups: [{ trigger: 'binary_sensor.haustur_besucher' }] }, createHass(true))
     const navs = navOf(views)
     expect(navs.every(n => n.popups?.[0]?.camera === 'camera.haustur_standardauflosung')).toBe(true)
-    const plain = await generateDashboard({ type: 'custom:auto-dashboard' }, createHass(true))
+    const plain = await generateDashboard({ type: 'custom:harmony-strategy' }, createHass(true))
     expect(navOf(plain.views).some(n => 'popups' in n)).toBe(false)
   })
 })

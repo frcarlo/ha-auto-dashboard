@@ -1,5 +1,5 @@
 {
-  "name": "ha-auto-dashboard",
+  "name": "harmony-strategy",
   "version": "0.1.5",
   "description": "Schlanke Lovelace-Strategy, die ein Dashboard aus Areas, Floors und Entities erzeugt",
   "private": true,

@@ -2,14 +2,16 @@
 // No file access to /config needed. Reads HA_URL and HA_TOKEN from this project's .env.
 import { readFileSync } from 'node:fs'
 
-const MARKER = '/*auto-dashboard*/'
+const MARKER = '/*harmony-strategy*/'
+// What a resource pushed before the rename starts with; it is replaced, not kept beside the new one
+const MARKERS = [MARKER, '/*auto-dashboard*/']
 const env = Object.fromEntries(readFileSync('.env', 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#'))
   .map(l => l.split(/=(.*)/s).slice(0, 2).map(s => s.trim().replace(/^["']|["']$/g, ''))))
 const { HA_URL, HA_TOKEN } = env
 if (!HA_URL || !HA_TOKEN) throw new Error('HA_URL/HA_TOKEN fehlen in .env')
 
-const code = MARKER + readFileSync('dist/auto-dashboard.js', 'utf8')
+const code = MARKER + readFileSync('dist/harmony-strategy.js', 'utf8')
 const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 
 const ws = new WebSocket(`${HA_URL.replace(/^http/, 'ws').replace(/\/$/, '')}/api/websocket`)
@@ -33,8 +35,11 @@ ws.onmessage = ({ data }) => {
 }
 
 const PREFIX = 'data:text/javascript;base64,'
-const isOurs = u => u.startsWith(PREFIX) &&
-  Buffer.from(u.slice(PREFIX.length, PREFIX.length + 64), 'base64').toString('utf8').startsWith(MARKER)
+const isOurs = u => {
+  if (!u.startsWith(PREFIX)) return false
+  const head = Buffer.from(u.slice(PREFIX.length, PREFIX.length + 64), 'base64').toString('utf8')
+  return MARKERS.some(m => head.startsWith(m))
+}
 
 async function run() {
   const resources = await send({ type: 'lovelace/resources' })

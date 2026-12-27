@@ -14,15 +14,15 @@ if (!target) {
   process.exit(1)
 }
 
-const file = 'dist/auto-dashboard.js'
+const file = 'dist/harmony-strategy.js'
 const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8)
 
 if (/^[^/]+:/.test(target)) {
-  execFileSync('scp', [file, `${target.replace(/\/$/, '')}/auto-dashboard.js`], { stdio: 'inherit' })
+  execFileSync('scp', [file, `${target.replace(/\/$/, '')}/harmony-strategy.js`], { stdio: 'inherit' })
 } else {
   mkdirSync(target, { recursive: true })
-  copyFileSync(file, join(target, 'auto-dashboard.js'))
+  copyFileSync(file, join(target, 'harmony-strategy.js'))
 }
 
 console.log(`Kopiert nach ${target}`)
-console.log(`Resource-URL (Typ module): /local/auto-dashboard/auto-dashboard.js?v=${hash}`)
+console.log(`Resource-URL (Typ module): /local/harmony-strategy/harmony-strategy.js?v=${hash}`)

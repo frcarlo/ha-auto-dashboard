@@ -36,7 +36,7 @@ export const currentDashboard = () => (typeof location === 'undefined' ? undefin
 /** The name the dashboard has in HA's dashboard list and sidebar; the default dashboard has none of its own */
 export const dashboardTitle = (hass: HomeAssistant, dashboard = currentDashboard()) => hass.panels?.[dashboard]?.title || undefined
 
-/** One entry per dashboard, so two Auto Dashboards keep their own settings */
+/** One entry per dashboard, so two HArmony Strategy dashboards keep their own settings */
 export const personalKey = (dashboard: string) => `auto_dashboard:${dashboard}`
 
 export async function loadPersonal(hass: HomeAssistant, dashboard: string): Promise<PersonalSettings | undefined> {

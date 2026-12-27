@@ -89,7 +89,7 @@ export class AdStrategyEditor extends LitElement {
   }
 
   hass?: HomeAssistant
-  config: StrategyConfig = { type: 'custom:auto-dashboard' }
+  config: StrategyConfig = { type: 'custom:harmony-strategy' }
   users: HaUser[] = []
   labels: HaLabel[] = []
   tab: Tab = 'look'

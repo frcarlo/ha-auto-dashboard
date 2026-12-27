@@ -28,7 +28,7 @@ export class AdRoomSettings extends LitElement {
   }
 
   hass?: HomeAssistant
-  config: StrategyConfig = { type: 'custom:auto-dashboard' }
+  config: StrategyConfig = { type: 'custom:harmony-strategy' }
   area = ''
   slot: CardSlot = 'top'
   yamlError = false
