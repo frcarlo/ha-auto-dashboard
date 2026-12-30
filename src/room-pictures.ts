@@ -5,6 +5,7 @@ import bathroom from '../assets/rooms/bathroom.webp?inline'
 import bedroom from '../assets/rooms/bedroom.webp?inline'
 import cinema from '../assets/rooms/cinema.webp?inline'
 import dining from '../assets/rooms/dining.webp?inline'
+import dressing from '../assets/rooms/dressing.webp?inline'
 import entrance from '../assets/rooms/entrance.webp?inline'
 import garage from '../assets/rooms/garage.webp?inline'
 import garden from '../assets/rooms/garden.webp?inline'
@@ -22,7 +23,7 @@ import terrace from '../assets/rooms/terrace.webp?inline'
 import { roomKind, type RoomKind } from './room-kind'
 
 export const PICTURES: Record<RoomKind | 'room', string> = {
-  room, attic, basement, bathroom, bedroom, cinema, dining, entrance, garage, garden, guest, gym, hallway, kids, kitchen,
+  room, attic, basement, bathroom, bedroom, cinema, dining, dressing, entrance, garage, garden, guest, gym, hallway, kids, kitchen,
   laundry, living, office, terrace,
 }
 

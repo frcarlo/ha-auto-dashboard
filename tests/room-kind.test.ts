@@ -12,6 +12,8 @@ describe('roomKind', () => {
       ['Flur', 'hallway'], ['Eingangstür', 'entrance'], ['Waschkeller', 'laundry'], ['Keller', 'basement'],
       ['Garage', 'garage'], ['Garten', 'garden'], ['Dachterrasse', 'terrace'], ['Balkon', 'terrace'],
       ['Dachboden', 'attic'], ['Fitnessraum', 'gym'], ['Heimkino', 'cinema'], ['Zimmer 3', undefined],
+      ['Ankleidezimmer', 'dressing'], ['Dressing Room', 'dressing'], ['Walk-in Closet', 'dressing'], ['Ankleide Schlafzimmer', 'dressing'],
+      ['Garderobe', undefined], ['Water Closet', 'bathroom'],
     ]
     for (const [name, kind] of cases) expect([name, roomKind({ name })]).toEqual([name, kind])
   })
@@ -20,6 +22,7 @@ describe('roomKind', () => {
     expect(roomKind({ name: 'Raum A', area_id: 'kuche' })).toBe('kitchen')
     expect(roomKind({ name: 'Raum B', icon: 'mdi:sofa' })).toBe('living')
     expect(roomKind({ name: 'Raum C', icon: 'mdi:bed-king' })).toBe('bedroom')
+    expect(roomKind({ name: 'Raum E', icon: 'mdi:hanger' })).toBe('dressing')
     expect(roomKind({ name: 'Raum D', icon: 'mdi:texture-box' })).toBeUndefined()
   })
 

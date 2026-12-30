@@ -3,12 +3,14 @@
  * of the bundled ones. German and English names; HA's area ids drop the umlauts (kuche); the first kind that matches wins, so the more specific come first (a guest WC is a bathroom, an office in the basement an office).
  */
 export type RoomKind =
-  | 'kids' | 'guest' | 'bedroom' | 'bathroom' | 'laundry' | 'kitchen' | 'dining' | 'living' | 'cinema' | 'office'
+  | 'kids' | 'guest' | 'dressing' | 'bedroom' | 'bathroom' | 'laundry' | 'kitchen' | 'dining' | 'living' | 'cinema' | 'office'
   | 'entrance' | 'hallway' | 'garage' | 'terrace' | 'garden' | 'attic' | 'gym' | 'basement'
 
 const KINDS: [RoomKind, RegExp, RegExp?][] = [
   ['kids', /kinder|spiel|\bkids?\b|child|nursery|baby|playroom/, /teddy|baby|toy|horse/],
-  ['bathroom', /bad\b|badezimmer|b(ä|ae|a)der|\bwc\b|toilet|dusche|shower|bath/, /shower|bathtub|toilet|bath/],
+  ['bathroom', /bad\b|badezimmer|b(ä|ae|a)der|\bwc\b|water closet|toilet|dusche|shower|bath/, /shower|bathtub|toilet|bath/],
+  // Not a plain "Garderobe": that is mostly the coat rack by the entrance
+  ['dressing', /ankleide|garderobenzimmer|schrankzimmer|kleiderzimmer|dressing|closet|wardrobe/, /hanger|wardrobe/],
   ['guest', /gast|g(ä|ae|a)ste|guest/],
   ['bedroom', /schlaf|bedroom|\bbed\b|master/, /bed/],
   ['laundry', /wasch|laundry|utility|hauswirtschaft|\bhwr\b/, /washing-machine/],
@@ -29,7 +31,7 @@ const KINDS: [RoomKind, RegExp, RegExp?][] = [
 
 /** Every kind, in the order a picker lists them; 'room' is the neutral picture */
 export const ROOM_KINDS: (RoomKind | 'room')[] = [
-  'living', 'kitchen', 'dining', 'bedroom', 'kids', 'guest', 'bathroom', 'office', 'hallway', 'entrance', 'laundry',
+  'living', 'kitchen', 'dining', 'bedroom', 'dressing', 'kids', 'guest', 'bathroom', 'office', 'hallway', 'entrance', 'laundry',
   'basement', 'garage', 'garden', 'terrace', 'cinema', 'attic', 'gym', 'room',
 ]
 export const isRoomKind = (value: unknown): value is RoomKind | 'room' => ROOM_KINDS.includes(value as RoomKind)
