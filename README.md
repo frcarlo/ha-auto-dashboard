@@ -153,7 +153,7 @@ If HACS doesn't find it yet, add it as a custom repository first: HACS → menu 
    strategy:
      type: custom:harmony-strategy
    ```
-   Until 0.1.5 it was called Auto Dashboard: dashboards with `type: custom:auto-dashboard` keep working unchanged.
+   Before 2.13.0 it was called Auto Dashboard: dashboards with `type: custom:auto-dashboard` keep working unchanged.
 
 ### Theme (optional)
 
