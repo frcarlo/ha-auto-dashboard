@@ -6,7 +6,8 @@ import { BaseCard, type BaseConfig } from './base'
 import { t, type Key } from '../i18n'
 import {
   SPOTIFY_SECTIONS, browseToItem, canOpenItem, currentLine, fetchLyrics, formatTime, groupMembers, isSpotifyItem, itemSub, mediaPosition, musicAssistantPanel, playableUri,
-  playerPicture, playsItem, secureImage, type Lyrics, type MediaItem, type MusicPlayer, type SpotifyAccount, type SpotifySection,
+  QUEUE_LIMIT, queueAbilities, queueOffset, splitQueue,
+  playerPicture, playsItem, secureImage, type Lyrics, type MediaItem, type MusicPlayer, type QueueEntry, type QueueInfo, type SpotifyAccount, type SpotifySection,
 } from '../music'
 import { openHa } from '../presentation'
 import { noirRange } from '../styles/noir'
@@ -64,17 +65,13 @@ interface Detail {
   failed?: boolean
 }
 
-interface QueueInfo {
-  queue_id?: string
-  items?: number
-  current_item?: { name?: string; media_item?: MediaItem } | null
-  next_item?: { name?: string; media_item?: MediaItem } | null
-}
-
 type SearchResults = Partial<Record<'tracks' | 'artists' | 'albums' | 'playlists' | 'radio', MediaItem[]>>
 
 // media_player supported_features bits
 const F = { PAUSE: 1, SEEK: 2, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32, PLAY: 16384, SHUFFLE: 32768, REPEAT: 262144, GROUPING: 524288 }
+
+/** How often the open queue is read again: HA doesn't tell when someone else adds or moves tracks */
+const QUEUE_EVERY = 15_000
 
 const PLAYER_KEY = 'ad-music-player'
 const ACCOUNT_KEY = 'ad-music-spotify'
@@ -125,6 +122,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     menu: { state: true },
     panel: { state: true },
     queue: { state: true },
+    showPlayed: { state: true },
+    confirmClear: { state: true },
     now: { state: true },
     message: { state: true },
     accounts: { state: true },
@@ -156,8 +155,15 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
   menu?: string
   private menuUp = false
   panel?: 'transfer' | 'volume' | 'group'
-  /** What HA tells about the queue: the current and next track and how many there are */
+  /** What HA tells about the queue: all its tracks from 2026.12 on, before that the current and next one and how many there are */
   queue?: QueueInfo
+  /** The player `queue` belongs to; its tracks are nothing to another one */
+  private queueOf?: string
+  private queueRead = 0
+  private queueAt = 0
+  showPlayed = false
+  confirmClear = false
+  private clearTimer?: number
   /** Where the queue was opened from, for the way back */
   private queueFrom: View = 'home'
   now = Date.now()
@@ -420,6 +426,13 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .queue-head .meta { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
     .queue-head .actions { margin: 0; gap: 8px; flex-wrap: wrap; }
     .queue-head .pill { height: 38px; padding: 0 16px; font-size: var(--ad-fs-s); }
+    .row.still { cursor: default; }
+    .fold { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 12px; border-radius: 8px; }
+    .fold h3 { margin: 0; font-size: var(--ad-fs-l); font-weight: 600; }
+    .fold ha-icon { display: flex; --mdc-icon-size: 20px; opacity: var(--ad-o2); transition: transform 0.15s; }
+    .fold[aria-expanded="true"] ha-icon { transform: rotate(90deg); }
+    .fold:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
+    @media (prefers-reduced-motion: reduce) { .fold ha-icon { transition: none; } }
     .now-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .now-text .now-chips .chip { margin-top: 0; }
     .chip[disabled] { opacity: 0.4; pointer-events: none; }
@@ -565,6 +578,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     this.timer = window.setInterval(() => {
       if (this.player?.state !== 'playing' || this.doc?.visibilityState === 'hidden') return
       if (this.view === 'now' || Date.now() - this.now >= 1000) this.now = Date.now()
+      if (this.view === 'queue' && this.queue && Date.now() - this.queueAt > QUEUE_EVERY) void this.loadQueue()
     }, 250)
     this.doc.addEventListener('click', this.closeMenu)
     window.addEventListener('resize', this.measure)
@@ -576,6 +590,8 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     if (kept && !this.config?.solo) kept.at = Date.now()
     window.clearInterval(this.timer)
     window.clearTimeout(this.messageTimer)
+    window.clearTimeout(this.clearTimer)
+    this.confirmClear = false
     this.doc?.removeEventListener('click', this.closeMenu)
     window.removeEventListener('resize', this.measure)
   }
@@ -659,7 +675,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     if (!solo && !this.spotifyLoading && !this.shelves && this.config.spotify_browsers?.length) void this.loadSpotify()
     // The queue changes with the track; read it again while it is shown and something new plays
     const p = this.player
-    const key = `${p?.entity_id}|${p?.attributes.media_content_id}|${p?.state}`
+    const key = `${p?.entity_id}|${p?.attributes.media_content_id}|${p?.state}|${p?.attributes.shuffle}`
     if (this.view === 'queue' && key !== this.queueFor) {
       this.queueFor = key
       void this.loadQueue()
@@ -930,13 +946,49 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     void this.loadLibrary()
   }
 
-  /** What the integration tells about the queue: the current and the next track and how many there are */
+  /** The queue as the integration tells it: first where it stands, then its tracks where HA can list them */
   private async loadQueue() {
     const id = this.target
-    if (!id || !this.hass?.callWS) return (this.queue = undefined)
-    const r = await this.respond<Record<string, QueueInfo>>('music_assistant', 'get_queue', {}, id).catch(() => undefined)
-    if (id !== this.target) return
-    this.queue = r?.[id] ?? {}
+    const read = ++this.queueRead
+    this.queueAt = Date.now()
+    if (id !== this.queueOf) {
+      this.queue = undefined
+      this.queueOf = id
+      this.confirmClear = false
+    }
+    if (!id || !this.hass?.callWS) return
+    const ask = (data: Record<string, unknown>) =>
+      this.respond<Record<string, QueueInfo>>('music_assistant', 'get_queue', data, id).then(r => r?.[id]).catch(() => undefined)
+    let found = await ask({})
+    if (found?.items && queueAbilities(this.hass).list) {
+      const offset = queueOffset(found.current_index)
+      const full = await ask({ limit: QUEUE_LIMIT, offset })
+      if (full?.queue_items) found = { ...full, offset }
+    }
+    // Asked again meanwhile, or another speaker chosen: that answer counts
+    if (read !== this.queueRead || id !== this.target) return
+    // One failed answer doesn't empty the list on screen
+    this.queue = found ?? this.queue ?? {}
+  }
+
+  private async queueCommand(domain: string, service: string, data: Record<string, unknown> = {}) {
+    const id = this.target
+    this.menu = undefined
+    if (!id || id !== this.queueOf) return
+    try {
+      await this.call(domain, service, id, data)
+    } catch (e) {
+      this.say((e as Error)?.message || t(this.hass, 'mu.error'))
+    }
+    void this.loadQueue()
+  }
+
+  /** Clearing stops the music and can't be undone, so it takes a second tap */
+  private clearQueue() {
+    window.clearTimeout(this.clearTimer)
+    this.confirmClear = !this.confirmClear
+    if (this.confirmClear) this.clearTimer = window.setTimeout(() => { this.confirmClear = false }, 4000)
+    else void this.queueCommand('media_player', 'clear_playlist')
   }
 
   /** What plays now as an item of the library, for a radio from it */
@@ -1422,7 +1474,45 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     this.view = (this.queueFrom === 'detail' && !this.detail) || this.queueFrom === 'queue' ? 'home' : this.queueFrom
   }
 
-  /** The play queue as a page of its own: what plays and what comes next, as far as the integration tells */
+  /** One track of the queue: a radio from it, and where HA can, play it, move it up or take it out */
+  private queueRow(entry: QueueEntry, index: number, current = false) {
+    const m = entry.media_item
+    const item = entry.queue_item_id
+    const can = queueAbilities(this.hass)
+    const ctl = !!this.target && this.canControl(this.target)
+    const playable = ctl && can.play && !!item && !current
+    const run = () => playable && this.queueCommand('music_assistant', 'play_queue_item', { queue_item_id: item })
+    const song = m?.uri && (m.media_type ?? 'track') === 'track' ? m : undefined
+    const key = `q:${item ?? index}`
+    const open = this.menu === key
+    const act = (fn: () => unknown) => (e: Event) => { e.stopPropagation(); this.menu = undefined; void fn() }
+    const entries = [
+      playable ? html`<button role="menuitem" @click=${act(run)}><ha-icon icon="mdi:play"></ha-icon>${t(this.hass, 'mu.play')}</button>` : undefined,
+      item && !current && can.next ? html`<button role="menuitem" @click=${act(() => this.queueCommand('music_assistant', 'move_queue_item', { queue_item_id: item, play_next: true }))}><ha-icon icon="mdi:skip-next"></ha-icon>${t(this.hass, 'mu.play_next')}</button>` : undefined,
+      song ? html`<button role="menuitem" @click=${act(() => this.songRadio(song))}><ha-icon icon="mdi:radio"></ha-icon>${t(this.hass, 'mu.song_radio')}</button>` : undefined,
+      item && !current && can.remove ? html`<button role="menuitem" @click=${act(() => this.queueCommand('music_assistant', 'remove_queue_item', { queue_item_id: item }))}><ha-icon icon="mdi:playlist-remove"></ha-icon>${t(this.hass, 'mu.remove')}</button>` : undefined,
+    ].filter(Boolean)
+    const duration = entry.duration ?? m?.duration
+    return html`<div class="row ${current ? 'on' : ''} ${playable ? '' : 'still'}" role=${playable ? 'button' : nothing} tabindex=${playable ? 0 : nothing} @click=${run}
+      @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget && run()}>
+      <span class="n">${current && this.player?.state === 'playing' ? eq : index + 1}</span>
+      ${this.art(m?.image)}
+      <div style="min-width:0"><div class="t">${m?.name ?? entry.name}</div><div class="s">${m ? itemSub(m) : ''}</div></div>
+      <span class="dur">${duration ? formatTime(duration) : ''}</span>
+      ${entries.length ? html`<div class="menu-wrap">
+        <button class="icon-btn" aria-label=${t(this.hass, 'mu.options')} aria-haspopup="menu" aria-expanded=${open} ?disabled=${!ctl}
+          @click=${(e: Event) => {
+            e.stopPropagation()
+            this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > (this.doc?.defaultView ?? window).innerHeight / 2
+            this.menu = open ? undefined : key
+            this.panel = undefined
+          }}><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+        ${open ? html`<div class="menu ${this.menuUp ? 'up' : ''}" role="menu">${entries}</div>` : nothing}
+      </div>` : html`<span></span>`}
+    </div>`
+  }
+
+  /** The play queue as a page of its own: what plays, what comes and what played before, as far as HA can list it */
   private renderQueue() {
     const back = this.queueFrom === 'detail' && !this.detail ? 'home' : this.queueFrom === 'queue' ? 'home' : this.queueFrom
     const backLabel = back === 'detail' ? this.detail?.item.name ?? '' : t(this.hass, `mu.${back}` as Key)
@@ -1440,23 +1530,35 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
         </div>
         <div class="actions">
           ${song ? html`<button class="pill" ?disabled=${!ctl} @click=${() => this.songRadio(song)}><ha-icon icon="mdi:radio"></ha-icon>${t(this.hass, 'mu.song_radio')}</button>` : nothing}
+          ${count ? html`<button class="pill quiet ${this.confirmClear ? 'danger' : ''}" ?disabled=${!ctl} @click=${() => this.clearQueue()}>
+            <ha-icon icon="mdi:playlist-remove"></ha-icon>${t(this.hass, this.confirmClear ? 'mu.clear_confirm' : 'mu.clear_queue')}</button>` : nothing}
           ${maPanel ? html`<button class="pill quiet" @click=${() => openHa(`/${maPanel}`)}><ha-icon icon="mdi:playlist-edit"></ha-icon>${t(this.hass, 'mu.queue_edit')}</button>` : nothing}
         </div>
       </div>
       ${this.notMa()}`
     if (!this.target) return html`${head}<div class="placeholder"><ha-icon icon="mdi:playlist-music-outline"></ha-icon>${t(this.hass, 'mu.not_ma')}</div>`
     if (!q) return html`${head}<div class="center"><span class="spinner"></span></div>`
-    const line = (entry: QueueInfo['current_item'], n: number, on = false) => entry ? html`<div class="row ${on ? 'on' : ''}">
-      <span class="n">${on && this.player?.state === 'playing' ? eq : n}</span>
-      ${this.art(entry.media_item?.image)}
-      <div style="min-width:0"><div class="t">${entry.media_item?.name ?? entry.name}</div><div class="s">${entry.media_item ? itemSub(entry.media_item) : ''}</div></div>
-      <span class="dur">${entry.media_item?.duration ? formatTime(entry.media_item.duration) : ''}</span><span></span>
-    </div>` : nothing
-    if (!q.current_item && !q.next_item) return html`${head}<div class="placeholder"><ha-icon icon="mdi:playlist-music-outline"></ha-icon>${t(this.hass, 'mu.queue_empty')}</div>`
+    if (!q.current_item && !q.next_item && !q.queue_items?.length) return html`${head}<div class="placeholder"><ha-icon icon="mdi:playlist-music-outline"></ha-icon>${t(this.hass, 'mu.queue_empty')}</div>`
+    if (q.queue_items?.length) {
+      const { played, current, coming, more } = splitQueue(q)
+      return html`${head}
+        ${current ? this.section(t(this.hass, 'mu.now'), html`<div class="rows">${this.queueRow(current.entry, current.index, true)}</div>`) : nothing}
+        ${this.section(t(this.hass, 'mu.up_next'), coming.length ? html`<div class="rows">${coming.map(r => this.queueRow(r.entry, r.index))}</div>
+          ${more ? html`<p class="hint">${t(this.hass, 'mu.queue_more', { n: more })}</p>` : nothing}`
+          : html`<p class="hint">${t(this.hass, 'mu.queue_end')}</p>`)}
+        ${played.length ? html`<div class="section">
+          <button class="fold" aria-expanded=${this.showPlayed} @click=${() => { this.showPlayed = !this.showPlayed }}>
+            <ha-icon icon="mdi:chevron-right"></ha-icon><h3>${t(this.hass, 'mu.played', { n: (q.offset ?? 0) + played.length })}</h3></button>
+          ${this.showPlayed ? html`<div class="rows">${played.map(r => this.queueRow(r.entry, r.index))}</div>` : nothing}
+        </div>` : nothing}`
+    }
+    // Before HA 2026.12: only the current and the next track, and how many there are
+    const at = q.current_index ?? 0
+    const rest = (q.items ?? 0) - at - 2
     return html`${head}
-      ${q.current_item ? this.section(t(this.hass, 'mu.now'), html`<div class="rows">${line(q.current_item, 1, true)}</div>`) : nothing}
-      ${this.section(t(this.hass, 'mu.up_next'), q.next_item ? html`<div class="rows">${line(q.next_item, 2)}</div>
-        ${q.items && q.items > 2 ? html`<p class="hint">${t(this.hass, 'mu.queue_more', { n: q.items - 2 })}</p>` : nothing}`
+      ${q.current_item ? this.section(t(this.hass, 'mu.now'), html`<div class="rows">${this.queueRow(q.current_item, at, true)}</div>`) : nothing}
+      ${this.section(t(this.hass, 'mu.up_next'), q.next_item ? html`<div class="rows">${this.queueRow(q.next_item, at + 1)}</div>
+        ${rest > 0 ? html`<p class="hint">${t(this.hass, 'mu.queue_more', { n: rest })}</p>` : nothing}`
         : html`<p class="hint">${t(this.hass, 'mu.queue_end')}</p>`)}`
   }
 

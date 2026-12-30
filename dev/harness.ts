@@ -2,7 +2,7 @@
 import * as mdi from '@mdi/js'
 import '../src/index'
 import { generateDashboard } from '../src/strategy'
-import { applyService, createHass } from './mock'
+import { applyService, createHass, queueServices } from './mock'
 import type { HomeAssistant, StrategyConfig } from '../src/types'
 
 // Stand-ins for HA's own icon elements. Shadow DOM like the real ones: light-DOM
@@ -113,6 +113,8 @@ if (params.get('warn') === 'on') {
 // ?co2=1450 makes the living room stuffy
 if (params.has('co2')) hass.states['sensor.wohnzimmer_co2'] = { ...hass.states['sensor.wohnzimmer_co2']!, state: params.get('co2')! }
 if (params.has('as')) hass.user = { id: 'harness', name: params.get('as')!, is_admin: false }
+// ?ha=2026.11 or 2026.12: what the music queue can do on that version
+hass.services = queueServices((params.get('ha') ?? '2027.1') as Parameters<typeof queueServices>[0])
 let views: any[] = []
 const cards: any[] = []
 

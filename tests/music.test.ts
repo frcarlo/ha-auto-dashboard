@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateDashboard } from '../src/strategy'
-import { browseToItem, cleanTitle, currentLine, fetchLyrics, findMusicPlayers, parseLrc, findSpotifyBrowsers, formatTime, groupMembers, itemSub, mediaPosition, playableUri, playsItem, secureImage } from '../src/music'
-import { createHass } from '../dev/mock'
+import { browseToItem, cleanTitle, currentLine, fetchLyrics, findMusicPlayers, parseLrc, findSpotifyBrowsers, formatTime, groupMembers, itemSub, mediaPosition, playableUri, playsItem, queueAbilities, queueOffset, secureImage, splitQueue } from '../src/music'
+import { createHass, queueServices } from '../dev/mock'
 
 const musicCard = async (config: Record<string, unknown> = {}, hass = createHass(true)) => {
   const { views } = await generateDashboard({ type: 'custom:harmony-strategy', ...config }, hass)
@@ -147,5 +147,44 @@ describe('secureImage', () => {
     expect(secureImage('http://cdn-profiles.tunein.com/x.png', 'http:')).toBe('http://cdn-profiles.tunein.com/x.png')
     expect(secureImage('/api/media_player_proxy/media_player.kueche?token=1', 'https:')).toBe('/api/media_player_proxy/media_player.kueche?token=1')
     expect(secureImage('https://i.scdn.co/image/abc', 'https:')).toBe('https://i.scdn.co/image/abc')
+  })
+})
+
+describe('play queue', () => {
+  const entry = (n: number) => ({ queue_item_id: `q${n}`, name: `Song ${n}` })
+  const items = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => entry(from + i))
+
+  it('offers what this HA version can do', () => {
+    const on = (v: Parameters<typeof queueServices>[0]) => queueAbilities({ ...createHass(true), services: queueServices(v) })
+    expect(on('2026.11')).toEqual({ list: false, play: false, next: false, remove: false })
+    expect(on('2026.12')).toEqual({ list: true, play: false, next: false, remove: false })
+    expect(on('2027.1')).toEqual({ list: true, play: true, next: true, remove: true })
+    expect(queueAbilities({ ...createHass(true), services: undefined }).list).toBe(false)
+  })
+
+  it('reads a long queue from a bit before the current track', () => {
+    expect(queueOffset(null)).toBe(0)
+    expect(queueOffset(40)).toBe(0)
+    expect(queueOffset(750)).toBe(650)
+  })
+
+  it('splits into played, current and coming, with places counted from the start', () => {
+    const q = splitQueue({ items: 900, current_index: 101, current_item: entry(101), queue_items: items(1, 501), offset: 1 })
+    expect(q.played).toHaveLength(100)
+    expect(q.current).toEqual({ entry: entry(101), index: 101 })
+    expect(q.coming[0]).toEqual({ entry: entry(102), index: 102 })
+    expect(q.more).toBe(399)
+  })
+
+  it('goes by the id of the current track, else by its index', () => {
+    expect(splitQueue({ items: 5, current_index: 3, current_item: entry(2), queue_items: items(0, 5) }).current!.index).toBe(2)
+    expect(splitQueue({ items: 5, current_index: 3, current_item: null, queue_items: items(0, 5) }).current!.index).toBe(3)
+  })
+
+  it('lists everything as coming while nothing is current', () => {
+    const q = splitQueue({ items: 3, current_index: null, current_item: null, queue_items: items(0, 3) })
+    expect(q.current).toBeUndefined()
+    expect(q.played).toEqual([])
+    expect(q.coming).toHaveLength(3)
   })
 })

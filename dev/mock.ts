@@ -1121,8 +1121,10 @@ async function musicResponse(msg: Record<string, any>, states: Record<string, Ha
   if (msg.service === 'get_queue') {
     const id = [msg.target?.entity_id].flat()[0] as string
     if (id === 'media_player.ma_kuche') {
-      const at = (i: number) => fakeQueue.items[i] ? { name: fakeQueue.items[i]!.name, media_item: { ...fakeQueue.items[i]!.media_item, duration: fakeQueue.items[i]!.duration } } : null
-      return { [id]: { queue_id: fakeQueue.id, items: fakeQueue.items.length, current_index: fakeQueue.current, current_item: at(fakeQueue.current), next_item: at(fakeQueue.current + 1) } }
+      const at = (i: number) => fakeQueue.items[i] ? { queue_item_id: fakeQueue.items[i]!.queue_item_id, name: fakeQueue.items[i]!.name, duration: fakeQueue.items[i]!.duration, media_item: fakeQueue.items[i]!.media_item } : null
+      const from = data.offset ?? 0
+      const listed = data.limit ? { queue_items: fakeQueue.items.slice(from, from + data.limit).map((_, i) => at(from + i)) } : {}
+      return { [id]: { ...listed, queue_id: fakeQueue.id, items: fakeQueue.items.length, current_index: fakeQueue.current, current_item: at(fakeQueue.current), next_item: at(fakeQueue.current + 1) } }
     }
     const e = states[id]
     const current = library.track.find(t => t.uri === e?.attributes.media_content_id) ?? library.track[0]!
@@ -1130,6 +1132,20 @@ async function musicResponse(msg: Record<string, any>, states: Record<string, Ha
     return { [id]: { queue_id: id.replace('media_player.', ''), items: 24, current_item: { name: current.name, media_item: current }, next_item: { name: next.name, media_item: next } } }
   }
   return {}
+}
+
+/** Music Assistant's queue actions by HA version: listing came with 2026.12, single tracks with 2027.1 */
+export function queueServices(version: '2026.11' | '2026.12' | '2027.1'): HomeAssistant['services'] {
+  return {
+    music_assistant: {
+      get_queue: { fields: version === '2026.11' ? {} : { limit: {}, offset: {}, username: {} } },
+      ...(version === '2027.1' ? {
+        play_queue_item: { fields: { queue_item_id: {} } },
+        move_queue_item: { fields: { queue_item_id: {}, shift: {}, play_next: {} } },
+        remove_queue_item: { fields: { queue_item_id: {} } },
+      } : {}),
+    },
+  }
 }
 
 /** Applies a service call to the fake states, so the harness reacts like HA would. */
@@ -1257,6 +1273,23 @@ export function applyService(hass: HomeAssistant, called: string, service: strin
           media_title: start.name, media_artist: start.artists?.[0]?.name, media_content_id: start.uri, entity_picture_local: start.image,
           media_position: 0, media_position_updated_at: new Date().toISOString(), media_duration: start.media_type === 'radio' ? 0 : 240,
         })
+      }
+    }
+    if (id === 'media_player.ma_kuche' && service === 'clear_playlist') {
+      setQueue([])
+      state = 'idle'
+    }
+    const queued = id === 'media_player.ma_kuche' && data.queue_item_id ? fakeQueue.items.findIndex(i => i.queue_item_id === data.queue_item_id) : -1
+    if (called === 'music_assistant' && queued >= 0) {
+      if (service === 'play_queue_item') {
+        fakeQueue.current = queued
+        state = 'playing'
+        Object.assign(attributes, queueAttributes(fakeQueue.items[queued]!))
+      }
+      if (service === 'remove_queue_item' || service === 'move_queue_item') {
+        const [item] = fakeQueue.items.splice(queued, 1)
+        if (queued < fakeQueue.current) fakeQueue.current--
+        if (service === 'move_queue_item') fakeQueue.items.splice(fakeQueue.current + 1, 0, item!)
       }
     }
     if (called === 'music_assistant' && service === 'transfer_queue') {

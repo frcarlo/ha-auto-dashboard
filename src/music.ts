@@ -58,7 +58,6 @@ export function findSpotifyBrowsers(hass: HomeAssistant): string[] {
 
 export const isSpotifyItem = (item: MediaItem) => item.uri.startsWith('spotify://')
 
-/** What Music Assistant plays: spotify://<entry>/spotify:playlist:… becomes spotify:playlist:… */
 /**
  * Music Assistant's own panel in the sidebar, where the queue can be rearranged; only panels this user may open
  * are listed. The add-on's panel names the add-on, a panel of its own is found by its title.
@@ -71,6 +70,65 @@ export function musicAssistantPanel(hass: HomeAssistant | undefined): string | u
   return panel ? panel.url_path ?? key : undefined
 }
 
+/** A track of the play queue, as music_assistant.get_queue returns it */
+export interface QueueEntry {
+  queue_item_id?: string
+  name?: string
+  duration?: number | null
+  media_item?: MediaItem | null
+}
+
+export interface QueueInfo {
+  queue_id?: string
+  /** How many tracks the whole queue has */
+  items?: number
+  current_index?: number | null
+  current_item?: QueueEntry | null
+  next_item?: QueueEntry | null
+  /** The tracks themselves, from `offset` on; only when asked for with a limit */
+  queue_items?: QueueEntry[]
+  offset?: number
+}
+
+/** The most tracks asked for at once, and how many of them may lie before the current one */
+export const QUEUE_LIMIT = 500
+const QUEUE_BEFORE = 100
+
+/** Where to start reading a queue, so the current track is always among what comes back */
+export const queueOffset = (current: number | null | undefined) => Math.max(0, (current ?? 0) - QUEUE_BEFORE)
+
+/**
+ * What this HA can do with a queue: list its tracks (2026.12), and play, move up or take out a single one
+ * (2027.1). HA tells it by the actions it offers and their fields, so new abilities show up by themselves.
+ */
+export function queueAbilities(hass: HomeAssistant | undefined) {
+  const actions = hass?.services?.music_assistant ?? {}
+  return {
+    list: !!actions.get_queue?.fields?.limit,
+    play: !!actions.play_queue_item,
+    next: !!actions.move_queue_item?.fields?.play_next,
+    remove: !!actions.remove_queue_item,
+  }
+}
+
+/** The queue in three parts, each track with its place counted from the queue's start; `more` follow unread */
+export function splitQueue(q: QueueInfo) {
+  const offset = q.offset ?? 0
+  const rows = (q.queue_items ?? []).map((entry, i) => ({ entry, index: offset + i }))
+  // The current track by its id; its index may already be a step ahead of the list
+  const id = q.current_item?.queue_item_id
+  const byId = id ? rows.findIndex(r => r.entry.queue_item_id === id) : -1
+  const at = byId >= 0 ? byId : q.current_index != null ? q.current_index - offset : -1
+  const known = at >= 0 && at < rows.length
+  return {
+    played: known ? rows.slice(0, at) : [],
+    current: known ? rows[at] : undefined,
+    coming: known ? rows.slice(at + 1) : rows,
+    more: Math.max(0, (q.items ?? 0) - offset - rows.length),
+  }
+}
+
+/** What Music Assistant plays: spotify://<entry>/spotify:playlist:… becomes spotify:playlist:… */
 export function playableUri(item: MediaItem): string {
   return /^spotify:\/\/[^/]+\/(spotify:.+)$/.exec(item.uri)?.[1] ?? item.uri
 }

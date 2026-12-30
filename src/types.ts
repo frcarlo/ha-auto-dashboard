@@ -75,6 +75,8 @@ export interface HomeAssistant {
   user?: { id: string; name: string; is_admin?: boolean }
   /** The sidebar's panels this user may open; an add-on's panel names it as `config.addon` (older HA: `config.ingress`) */
   panels?: Record<string, { url_path?: string; title?: string | null; config?: { addon?: string; ingress?: string } | null }>
+  /** The actions HA offers and their fields, which tell what this version can do */
+  services?: Record<string, Record<string, { fields?: Record<string, unknown> }>>
   /** HA's core settings; the currency for prices */
   config?: { currency?: string }
   callService(domain: string, service: string, data?: Record<string, unknown>, target?: Record<string, unknown>): Promise<unknown>
