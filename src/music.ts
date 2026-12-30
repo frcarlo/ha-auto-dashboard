@@ -59,6 +59,18 @@ export function findSpotifyBrowsers(hass: HomeAssistant): string[] {
 export const isSpotifyItem = (item: MediaItem) => item.uri.startsWith('spotify://')
 
 /** What Music Assistant plays: spotify://<entry>/spotify:playlist:… becomes spotify:playlist:… */
+/**
+ * Music Assistant's own panel in the sidebar, where the queue can be rearranged; only panels this user may open
+ * are listed. The add-on's panel names the add-on, a panel of its own is found by its title.
+ */
+export function musicAssistantPanel(hass: HomeAssistant | undefined): string | undefined {
+  const panels = Object.entries(hass?.panels ?? {})
+  const byAddon = panels.find(([, p]) => /music_assistant/.test(p.config?.addon ?? p.config?.ingress ?? ''))
+  const byTitle = panels.find(([, p]) => /music assistant/i.test(p.title ?? ''))
+  const [key, panel] = byAddon ?? byTitle ?? []
+  return panel ? panel.url_path ?? key : undefined
+}
+
 export function playableUri(item: MediaItem): string {
   return /^spotify:\/\/[^/]+\/(spotify:.+)$/.exec(item.uri)?.[1] ?? item.uri
 }

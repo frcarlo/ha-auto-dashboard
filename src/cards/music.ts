@@ -5,12 +5,12 @@ import { css, html, nothing, type TemplateResult } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t, type Key } from '../i18n'
 import {
-  SPOTIFY_SECTIONS, browseToItem, canOpenItem, currentLine, fetchLyrics, formatTime, groupMembers, isSpotifyItem, itemSub, mediaPosition, playableUri,
+  SPOTIFY_SECTIONS, browseToItem, canOpenItem, currentLine, fetchLyrics, formatTime, groupMembers, isSpotifyItem, itemSub, mediaPosition, musicAssistantPanel, playableUri,
   playerPicture, playsItem, secureImage, type Lyrics, type MediaItem, type MusicPlayer, type SpotifyAccount, type SpotifySection,
 } from '../music'
+import { openHa } from '../presentation'
 import { noirRange } from '../styles/noir'
 import { tokens } from '../styles/tokens'
-import { canGroup, maDirect, maImageUrl, type MaDirect, type MaPlayer, type MaQueue, type MaQueueItem } from '../ma-direct'
 import type { HassEntity, NavPosition } from '../types'
 import { scrollRow } from '../scroll-row'
 
@@ -125,9 +125,6 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     menu: { state: true },
     panel: { state: true },
     queue: { state: true },
-    queueList: { state: true },
-    showPlayed: { state: true },
-    confirmClear: { state: true },
     now: { state: true },
     message: { state: true },
     accounts: { state: true },
@@ -159,20 +156,10 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
   menu?: string
   private menuUp = false
   panel?: 'transfer' | 'volume' | 'group'
-  /** Music Assistant's players, to tell which speakers can play together; unset without the add-on */
-  maPlayerList?: MaPlayer[]
-  private maPlayersAt = 0
   /** What HA tells about the queue: the current and next track and how many there are */
   queue?: QueueInfo
-  /** The whole queue, read straight from the Music Assistant add-on where there is one */
-  queueList?: { items: MaQueueItem[]; current: number; offset: number; base: string }
-  showPlayed = false
-  confirmClear = false
   /** Where the queue was opened from, for the way back */
   private queueFrom: View = 'home'
-  private maLine?: MaDirect
-  private stopListening?: () => void
-  private queueTimer?: number
   now = Date.now()
   message?: string
   /** Spotify accounts offered for the library; the chosen one is remembered on this device */
@@ -356,7 +343,6 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .pop.group .item[disabled]:hover { background: none; }
     .pop.group .who-name { flex: 1; min-width: 0; text-align: start; }
     .pop.group .dim { opacity: 0.5; }
-    .pop.group .why { display: block; font-size: var(--ad-fs-xs); opacity: 0.8; }
     .pop.group .ungroup { margin-top: 4px; border-top: 1px solid rgba(var(--ad-on-surface), 0.08); border-radius: 0 0 12px 12px; }
     .pop .q { display: flex; align-items: center; gap: 12px; padding: 6px 12px; }
     .pop .q .art { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 8px; }
@@ -434,15 +420,9 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     .queue-head .meta { font-size: var(--ad-fs-s); opacity: var(--ad-o2); }
     .queue-head .actions { margin: 0; gap: 8px; flex-wrap: wrap; }
     .queue-head .pill { height: 38px; padding: 0 16px; font-size: var(--ad-fs-s); }
-    .fold { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 12px; border-radius: 8px; }
-    .fold h3 { margin: 0; font-size: var(--ad-fs-l); font-weight: 600; }
-    .fold ha-icon { display: flex; --mdc-icon-size: 20px; opacity: var(--ad-o2); transition: transform 0.15s; }
-    .fold[aria-expanded="true"] ha-icon { transform: rotate(90deg); }
-    .fold:focus-visible { outline: 2px solid rgb(var(--ad-primary)); }
     .now-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .now-text .now-chips .chip { margin-top: 0; }
     .chip[disabled] { opacity: 0.4; pointer-events: none; }
-    @media (prefers-reduced-motion: reduce) { .fold ha-icon { transition: none; } }
 
     /* Speakers */
     .players { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
@@ -598,10 +578,6 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     window.clearTimeout(this.messageTimer)
     this.doc?.removeEventListener('click', this.closeMenu)
     window.removeEventListener('resize', this.measure)
-    this.stopListening?.()
-    this.stopListening = undefined
-    this.maLine = undefined
-    window.clearTimeout(this.queueTimer)
   }
 
   /**
@@ -684,7 +660,6 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     // The queue changes with the track; read it again while it is shown and something new plays
     const p = this.player
     const key = `${p?.entity_id}|${p?.attributes.media_content_id}|${p?.state}`
-    if ((this.view === 'players' || this.panel === 'group') && Date.now() - this.maPlayersAt > 30_000) void this.loadMaPlayers()
     if (this.view === 'queue' && key !== this.queueFor) {
       this.queueFor = key
       void this.loadQueue()
@@ -955,68 +930,24 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     void this.loadLibrary()
   }
 
+  /** What the integration tells about the queue: the current and the next track and how many there are */
   private async loadQueue() {
     const id = this.target
-    if (!id || !this.hass?.callWS) {
-      this.queueList = undefined
-      return (this.queue = undefined)
-    }
+    if (!id || !this.hass?.callWS) return (this.queue = undefined)
     const r = await this.respond<Record<string, QueueInfo>>('music_assistant', 'get_queue', {}, id).catch(() => undefined)
     if (id !== this.target) return
     this.queue = r?.[id] ?? {}
-    const queueId = this.queue.queue_id
-    const line = queueId ? await maDirect(this.hass) : undefined
-    if (!line || !queueId) return (this.queueList = undefined)
-    this.listenTo(line)
-    try {
-      // Long queues from a bit before the current track on, so it is always among them
-      const info = await line.send<MaQueue>('player_queues/get', { queue_id: queueId })
-      const current = info?.current_index ?? -1
-      const offset = Math.max(0, current - 100)
-      const items = await line.send<MaQueueItem[]>('player_queues/items', { queue_id: queueId, limit: 500, offset })
-      if (id !== this.target) return
-      this.queueList = { items: items ?? [], current, offset, base: line.base }
-    } catch {
-      this.queueList = undefined
-    }
-  }
-
-  /** Music Assistant tells when a queue changes: read it again, once for a burst of changes */
-  private listenTo(line: MaDirect) {
-    if (this.maLine === line) return
-    this.stopListening?.()
-    this.maLine = line
-    this.stopListening = line.listen((event, objectId) => {
-      if (this.view !== 'queue' || !['queue_items_updated', 'queue_updated'].includes(event)) return
-      if (objectId && objectId !== this.queue?.queue_id) return
-      window.clearTimeout(this.queueTimer)
-      this.queueTimer = window.setTimeout(() => void this.loadQueue(), 400)
-    })
-  }
-
-  private async queueCommand(command: string, args: Record<string, unknown>) {
-    const queue_id = this.queue?.queue_id
-    const line = this.maLine
-    this.menu = undefined
-    if (!queue_id || !line || !this.target || !this.canControl(this.target)) return
-    try {
-      await line.send(command, { queue_id, ...args })
-    } catch (e) {
-      this.say((e as Error)?.message || t(this.hass, 'mu.error'))
-    }
-    void this.loadQueue()
   }
 
   /** What plays now as an item of the library, for a radio from it */
   private get currentSong(): MediaItem | undefined {
-    const listed = this.queueList?.items[this.queueList.current - this.queueList.offset]?.media_item
     const fromHa = this.queue?.current_item?.media_item
     const p = this.player
-    const uri = listed?.uri ?? fromHa?.uri ?? (String(p?.attributes.media_content_id ?? '').includes('://') ? String(p!.attributes.media_content_id) : undefined)
+    const uri = fromHa?.uri ?? (String(p?.attributes.media_content_id ?? '').includes('://') ? String(p!.attributes.media_content_id) : undefined)
     if (!uri || !p || !['playing', 'paused', 'buffering'].includes(p.state)) return undefined
-    const type = listed?.media_type ?? fromHa?.media_type ?? 'track'
+    const type = fromHa?.media_type ?? 'track'
     if (type !== 'track') return undefined
-    return { uri, media_type: 'track', name: listed?.name ?? fromHa?.name ?? String(p.attributes.media_title ?? '') } as MediaItem
+    return { uri, media_type: 'track', name: fromHa?.name ?? String(p.attributes.media_title ?? '') } as MediaItem
   }
 
   private async songRadio(item: MediaItem) {
@@ -1133,15 +1064,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     this.panel = undefined
   }
 
-  /** Music Assistant's own list of players, which tells which of them can play in sync */
-  private async loadMaPlayers() {
-    this.maPlayersAt = Date.now()
-    const line = this.hass && await maDirect(this.hass)
-    const list = await line?.send<MaPlayer[]>('players/all').catch(() => undefined)
-    if (Array.isArray(list)) this.maPlayerList = list
-  }
-
-  /** The speakers that can play along with the chosen one, those Music Assistant says can't, and the lead itself */
+  /** The speakers that can play along with the chosen one, and the lead itself; HA has the last word when asked to join them */
   private get partners() {
     const lead = this.target
     const leadState = this.state(lead)
@@ -1150,8 +1073,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     const others = this.maPlayers.filter(p => p.entity !== lead && this.reachable(p.entity) && this.features(this.state(p.entity)) & F.GROUPING
       // A speaker already in another group is that group's to give
       && !groupMembers(this.state(p.entity)).length)
-    const fits = (p: MusicPlayer) => members.includes(p.entity) || !this.maPlayerList || canGroup(leadState, this.state(p.entity)!, this.maPlayerList)
-    return { lead, members, fit: others.filter(fits), misfit: others.filter(p => !fits(p)) }
+    return { lead, members, fit: others }
   }
 
   // ── Pieces ───────────────────────────────────────────────
@@ -1500,48 +1422,15 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     this.view = (this.queueFrom === 'detail' && !this.detail) || this.queueFrom === 'queue' ? 'home' : this.queueFrom
   }
 
-  /** One track of the queue: a tap plays it, its menu moves it up, starts a radio from it or takes it out */
-  private queueRow(entry: MaQueueItem, index: number, base: string, current: boolean) {
-    const m = entry.media_item
-    const sub = [m?.artists?.map(a => a.name).join(', '), m?.album?.name].filter(Boolean).join(' · ')
-    const key = `q:${entry.queue_item_id}`
-    const open = this.menu === key
-    const ctl = !!this.target && this.canControl(this.target)
-    const act = (fn: () => void) => (e: Event) => { e.stopPropagation(); fn() }
-    const run = () => !current && ctl && this.queueCommand('player_queues/play_index', { index })
-    const song = m?.uri && (m.media_type ?? 'track') === 'track' ? { uri: m.uri, name: m.name ?? entry.name, media_type: 'track' } as MediaItem : undefined
-    return html`<div class="row ${current ? 'on' : ''}" role="button" tabindex="0" @click=${run} @keydown=${(e: KeyboardEvent) => e.key === 'Enter' && run()}>
-      <span class="n">${current && this.player?.state === 'playing' ? eq : index + 1}</span>
-      ${this.art(maImageUrl(base, entry))}
-      <div style="min-width:0"><div class="t">${m?.name ?? entry.name}</div><div class="s">${sub}</div></div>
-      <span class="dur">${entry.duration ? formatTime(entry.duration) : ''}</span>
-      <div class="menu-wrap">
-        <button class="icon-btn" aria-label="Menü" aria-haspopup="menu" aria-expanded=${open} ?disabled=${!ctl}
-          @click=${(e: Event) => {
-            e.stopPropagation()
-            this.menuUp = (e.currentTarget as HTMLElement).getBoundingClientRect().top > (this.doc?.defaultView ?? window).innerHeight / 2
-            this.menu = open ? undefined : key
-          }}><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-        ${open ? html`<div class="menu ${this.menuUp ? 'up' : ''}" role="menu">
-          ${current ? nothing : html`
-            <button role="menuitem" @click=${act(() => this.queueCommand('player_queues/play_index', { index }))}><ha-icon icon="mdi:play"></ha-icon>${t(this.hass, 'mu.play')}</button>
-            <button role="menuitem" @click=${act(() => this.queueCommand('player_queues/move_item', { queue_item_id: entry.queue_item_id, pos_shift: 0 }))}><ha-icon icon="mdi:skip-next"></ha-icon>${t(this.hass, 'mu.play_next')}</button>`}
-          ${song ? html`<button role="menuitem" @click=${act(() => this.songRadio(song))}><ha-icon icon="mdi:radio"></ha-icon>${t(this.hass, 'mu.song_radio')}</button>` : nothing}
-          ${current ? nothing : html`<button role="menuitem" @click=${act(() => this.queueCommand('player_queues/delete_item', { item_id_or_index: entry.queue_item_id }))}><ha-icon icon="mdi:playlist-remove"></ha-icon>${t(this.hass, 'mu.remove')}</button>`}
-        </div>` : nothing}
-      </div>
-    </div>`
-  }
-
-  /** The play queue as a page of its own: what plays, what comes, and what played before */
+  /** The play queue as a page of its own: what plays and what comes next, as far as the integration tells */
   private renderQueue() {
     const back = this.queueFrom === 'detail' && !this.detail ? 'home' : this.queueFrom === 'queue' ? 'home' : this.queueFrom
     const backLabel = back === 'detail' ? this.detail?.item.name ?? '' : t(this.hass, `mu.${back}` as Key)
     const q = this.queue
-    const list = this.queueList
     const song = this.currentSong
     const ctl = !!this.target && this.canControl(this.target)
-    const count = list?.items.length ?? q?.items ?? 0
+    const count = q?.items ?? 0
+    const maPanel = musicAssistantPanel(this.hass)
     const head = html`
       <button class="back" @click=${() => this.closeQueue()}><ha-icon icon="mdi:arrow-left"></ha-icon>${backLabel}</button>
       <div class="queue-head">
@@ -1551,36 +1440,12 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
         </div>
         <div class="actions">
           ${song ? html`<button class="pill" ?disabled=${!ctl} @click=${() => this.songRadio(song)}><ha-icon icon="mdi:radio"></ha-icon>${t(this.hass, 'mu.song_radio')}</button>` : nothing}
-          ${list?.items.length && this.maLine ? html`<button class="pill quiet ${this.confirmClear ? 'danger' : ''}" ?disabled=${!ctl}
-            @click=${() => {
-              if (!this.confirmClear) { this.confirmClear = true; window.setTimeout(() => { this.confirmClear = false }, 4000); return }
-              this.confirmClear = false
-              void this.queueCommand('player_queues/clear', {})
-            }}><ha-icon icon="mdi:playlist-remove"></ha-icon>${t(this.hass, this.confirmClear ? 'mu.clear_confirm' : 'mu.clear_queue')}</button>` : nothing}
+          ${maPanel ? html`<button class="pill quiet" @click=${() => openHa(`/${maPanel}`)}><ha-icon icon="mdi:playlist-edit"></ha-icon>${t(this.hass, 'mu.queue_edit')}</button>` : nothing}
         </div>
       </div>
       ${this.notMa()}`
     if (!this.target) return html`${head}<div class="placeholder"><ha-icon icon="mdi:playlist-music-outline"></ha-icon>${t(this.hass, 'mu.not_ma')}</div>`
     if (!q) return html`${head}<div class="center"><span class="spinner"></span></div>`
-    if (list) {
-      if (!list.items.length) return html`${head}<div class="placeholder"><ha-icon icon="mdi:playlist-music-outline"></ha-icon>${t(this.hass, 'mu.queue_empty')}</div>`
-      // Positions in the queue count from its start, the list from where it was read
-      const off = list.offset
-      const at = Math.min(Math.max(list.current - off, 0), list.items.length - 1)
-      const played = list.items.slice(0, at)
-      const coming = list.items.slice(at + 1)
-      return html`${head}
-        ${this.section(t(this.hass, 'mu.now'), html`<div class="rows">${this.queueRow(list.items[at]!, off + at, list.base, list.current >= 0)}</div>`)}
-        ${this.section(t(this.hass, 'mu.up_next'), coming.length
-          ? html`<div class="rows">${coming.map((entry, i) => this.queueRow(entry, off + at + 1 + i, list.base, false))}</div>`
-          : html`<p class="hint">${t(this.hass, 'mu.queue_end')}</p>`)}
-        ${played.length ? html`<div class="section">
-          <button class="fold" aria-expanded=${this.showPlayed} @click=${() => { this.showPlayed = !this.showPlayed }}>
-            <ha-icon icon="mdi:chevron-right"></ha-icon><h3>${t(this.hass, 'mu.played', { n: off + played.length })}</h3></button>
-          ${this.showPlayed ? html`<div class="rows">${played.map((entry, i) => this.queueRow(entry, off + i, list.base, false))}</div>` : nothing}
-        </div>` : nothing}`
-    }
-    // Only what the integration tells: the current and the next track, and how many there are
     const line = (entry: QueueInfo['current_item'], n: number, on = false) => entry ? html`<div class="row ${on ? 'on' : ''}">
       <span class="n">${on && this.player?.state === 'playing' ? eq : n}</span>
       ${this.art(entry.media_item?.image)}
@@ -1592,8 +1457,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
       ${q.current_item ? this.section(t(this.hass, 'mu.now'), html`<div class="rows">${line(q.current_item, 1, true)}</div>`) : nothing}
       ${this.section(t(this.hass, 'mu.up_next'), q.next_item ? html`<div class="rows">${line(q.next_item, 2)}</div>
         ${q.items && q.items > 2 ? html`<p class="hint">${t(this.hass, 'mu.queue_more', { n: q.items - 2 })}</p>` : nothing}`
-        : html`<p class="hint">${t(this.hass, 'mu.queue_end')}</p>`)}
-      <p class="hint">${t(this.hass, 'mu.queue_partial')}</p>`
+        : html`<p class="hint">${t(this.hass, 'mu.queue_end')}</p>`)}`
   }
 
   private renderTransfer() {
@@ -1612,15 +1476,14 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     const g = this.partners
     if (!g) return nothing
     const lead = this.nameOf(g.lead)
-    const row = (p: MusicPlayer, fits: boolean) => {
+    const row = (p: MusicPlayer) => {
       const e = this.state(p.entity)
       const on = g.members.includes(p.entity)
       const volume = Math.round(Number(e?.attributes.volume_level ?? 0) * 100)
       return html`<div class="member ${on ? 'on' : ''}">
-        <button class="item" role="checkbox" aria-checked=${on} ?disabled=${!fits || !this.canControl(p.entity)} @click=${() => this.toggleGroup(p.entity)}>
+        <button class="item" role="checkbox" aria-checked=${on} ?disabled=${!this.canControl(p.entity)} @click=${() => this.toggleGroup(p.entity)}>
           <ha-icon icon=${on ? 'mdi:checkbox-marked-circle' : 'mdi:checkbox-blank-circle-outline'}></ha-icon>
-          <span class="who-name">${p.name}${p.area && !p.name.includes(p.area) ? html` <span class="dim">· ${p.area}</span>` : nothing}
-            ${fits ? nothing : html`<span class="why">${t(this.hass, 'mu.group_misfit', { name: lead })}</span>`}</span>
+          <span class="who-name">${p.name}${p.area && !p.name.includes(p.area) ? html` <span class="dim">· ${p.area}</span>` : nothing}</span>
           ${e?.state === 'playing' && !on ? eq : nothing}
         </button>
         ${on && this.features(e) & F.VOLUME_SET ? html`<input type="range" min="0" max="100" .value=${String(volume)} aria-label="${t(this.hass, 'mu.volume')} ${p.name}"
@@ -1629,8 +1492,7 @@ export class AdMusic extends BaseCard<MusicCardConfig> {
     }
     return html`<div class="pop group" role="dialog" aria-label=${t(this.hass, 'mu.group')}>
       <div class="pop-head">${t(this.hass, 'mu.group_head', { name: lead })}</div>
-      ${g.fit.length ? g.fit.map(p => row(p, true)) : html`<p class="pop-note">${t(this.hass, 'mu.group_none', { name: lead })}</p>`}
-      ${g.misfit.map(p => row(p, false))}
+      ${g.fit.length ? g.fit.map(p => row(p)) : html`<p class="pop-note">${t(this.hass, 'mu.group_none', { name: lead })}</p>`}
       ${g.members.length ? html`<button class="item ungroup" @click=${() => this.ungroupAll()}><ha-icon icon="mdi:link-variant-off"></ha-icon>${t(this.hass, 'mu.ungroup_all')}</button>` : nothing}
     </div>`
   }
