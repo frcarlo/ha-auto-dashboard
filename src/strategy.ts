@@ -6,7 +6,7 @@ import { normalizeConfig } from './config'
 import { currentDashboard, dashboardTitle, faceFor, loadPersonal, personalAllowed, withPersonal } from './personal'
 import { t, type Key } from './i18n'
 import {
-  SECURITY_GROUPS, GROUP_ORDER, allEntities, areaEntities, arrangeRoom, averageClimate, hideOf, bulkControl, coverKind, entityAreaId, favoriteEntities, isRoomFavorite,
+  SECURITY_GROUPS, GROUP_ORDER, withoutStations, allEntities, areaEntities, arrangeRoom, averageClimate, hideOf, bulkControl, coverKind, entityAreaId, favoriteEntities, isRoomFavorite,
   floorsWithAreas, groupEntities, groupOf, isPower, meterSensors, powerSources, sceneEntities, socketReadings, type EnergyPrefs,
 } from './model'
 import { domainOf, entityName, shortName } from './presentation'
@@ -328,7 +328,7 @@ export async function generateDashboard(rawConfig: StrategyConfig, hass: HomeAss
       path: 'security', icon: 'mdi:shield-home-outline', title: t(hass, 'security'),
       // What happened today, beside the tiles
       activity: true,
-      pick: (e: HassEntity) => SECURITY_GROUPS.includes(groupOf(e)!), count_label: 'n_open',
+      pick: (e: HassEntity) => SECURITY_GROUPS.includes(groupOf(e)!) && withoutStations(hass, [e]).length > 0, count_label: 'n_open',
       // Many rooms with a few sensors each: an index beside them tells where something is open
       indexed: true,
       // Motion and smoke are not "open"; only openings, gates and locks count

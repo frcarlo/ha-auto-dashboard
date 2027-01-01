@@ -2,7 +2,7 @@
 // a parcel due today, an appliance that finished, a room that needs air (CO₂ or humidity), a window open while the room heats. The sources are found once by the
 // strategy; the card works out from them which chips to show right now.
 import { appliancePhase, applianceIcon, type Appliance } from './appliances'
-import { entityAreaId, entityIndex, type Hide } from './model'
+import { ELSEWHERE, entityAreaId, entityIndex, type Hide } from './model'
 import { domainOf, entityName } from './presentation'
 import { activeWarnings } from './weather'
 import type { EventKey, HassEntity, HomeAssistant } from './types'
@@ -175,9 +175,10 @@ export function heatLossRooms(hass: HomeAssistant, rooms: WindowRoom[] = []): He
 export const co2Sensors = (hass: HomeAssistant, ids: string[]) =>
   ids.filter(id => domainOf(id) === 'sensor' && hass.states[id]?.attributes.device_class === 'carbon_dioxide' && hass.states[id]?.attributes.unit_of_measurement === 'ppm')
 
-/** Relative humidity sensors in % among the given entities */
+/** Relative humidity sensors in % among the given entities; one in a fridge or outdoors says nothing about the room */
 export const humiditySensors = (hass: HomeAssistant, ids: string[]) =>
-  ids.filter(id => domainOf(id) === 'sensor' && hass.states[id]?.attributes.device_class === 'humidity' && hass.states[id]?.attributes.unit_of_measurement === '%')
+  ids.filter(id => domainOf(id) === 'sensor' && hass.states[id]?.attributes.device_class === 'humidity' && hass.states[id]?.attributes.unit_of_measurement === '%' &&
+    !ELSEWHERE.test(`${id} ${hass.states[id]?.attributes.friendly_name ?? ''}`))
 
 // ── What to show now ─────────────────────────────────────
 

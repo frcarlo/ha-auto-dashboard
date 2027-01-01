@@ -1,7 +1,7 @@
 // Port of HArmony's RoomCardWidget.vue, fed from the area instead of hand-picked entities.
 import { css, html, nothing } from 'lit'
 import { BaseCard, gestures, type BaseConfig } from './base'
-import { areaEntities, entityIndex, hideOf, roomSummary, type RoomSummary } from '../model'
+import { areaEntities, entityIndex, hideOf, roomSummary, withoutStations, type RoomSummary } from '../model'
 import { HVAC_ICONS, entityIcon, entityName, hvacColor, isActive, isUnavailable, stateColor } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { t } from '../i18n'
@@ -179,7 +179,7 @@ export class AdRoomCard extends BaseCard<RoomCardConfig> {
   }
 
   private get summary() {
-    return roomSummary(areaEntities(this.hass!, this.config!.area, hideOf(this.config!)))
+    return roomSummary(withoutStations(this.hass!, areaEntities(this.hass!, this.config!.area, hideOf(this.config!))))
   }
 
   private toggleLights() {

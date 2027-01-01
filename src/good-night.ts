@@ -5,7 +5,7 @@
 // Leaving home looks at the same things: everything goes off at once, after HA took a snapshot, so "Undo" puts
 // the lights, music and covers back as they were.
 import { appliancePhase, type Appliance } from './appliances'
-import { allEntities, entityAreaId, groupOf, type Hide } from './model'
+import { allEntities, entityAreaId, groupOf, type Hide, withoutStations } from './model'
 import { deviceClassOf, domainOf, entityName, OPENING_CLASSES } from './presentation'
 import type { HassEntity, HomeAssistant } from './types'
 
@@ -93,7 +93,7 @@ export function nightCheck(hass: HomeAssistant, settings: GoodNightSettings): Ni
     {
       // A gate's contact repeats the gate, which has its own row with "Close"
       key: 'openings',
-      items: of('binary_sensor').filter(e => OPENING_CLASSES.includes(deviceClassOf(e) ?? '') && e.state === 'on' && !derived(e) && !coverDevices.has(hass.entities[e.entity_id]?.device_id ?? ''))
+      items: withoutStations(hass, of('binary_sensor')).filter(e => OPENING_CLASSES.includes(deviceClassOf(e) ?? '') && e.state === 'on' && !derived(e) && !coverDevices.has(hass.entities[e.entity_id]?.device_id ?? ''))
         .map(e => item(e)),
     },
     {

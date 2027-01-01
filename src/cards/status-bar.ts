@@ -2,7 +2,7 @@
 import { css, html, nothing } from 'lit'
 import { BaseCard, type BaseConfig } from './base'
 import { t } from '../i18n'
-import { allEntities, batteryEntities, coldOpenings, deviceName, entityAreaId, entityIndex, hideOf, homeStatus, openFor, outsideTemperature, timerLeft, unavailableDevices, type StatusKey } from '../model'
+import { allEntities, batteryEntities, coldOpenings, deviceName, entityAreaId, entityIndex, hideOf, homeStatus, openFor, outsideTemperature, timerLeft, unavailableDevices, withoutStations, type StatusKey } from '../model'
 import { domainOf, entityIcon, entityName, shortName } from '../presentation'
 import { tokens } from '../styles/tokens'
 import { peopleIds, peopleStyles, renderPeople } from './people'
@@ -463,7 +463,7 @@ export class AdStatusBar extends BaseCard<StatusBarConfig> {
     const hide = hideOf(this.config!)
     // Timers set by voice, each on its own
     const entities = withVoiceTimers(this.hass!, allEntities(this.hass!, hide, areas), Date.now(), () => this.requestUpdate())
-    const items = homeStatus(entities, batteryEntities(this.hass!, areas, labels, hidden), unavailableDevices(this.hass!, hide, areas), { presence: !!this.config!.presence })
+    const items = homeStatus(withoutStations(this.hass!, entities), batteryEntities(this.hass!, areas, labels, hidden), unavailableDevices(this.hass!, hide, areas), { presence: !!this.config!.presence })
       .filter(item => !this.config!.hide_chips?.includes(item.key))
     const school = this.config!.schools?.length ? schoolNotes(this.hass!, this.config!.schools, Date.now()) : undefined
     const openSchool = school && (this.open === 'cancelled' || this.open === 'changed') ? school[this.open] : undefined

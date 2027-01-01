@@ -267,6 +267,20 @@ describe('strategy', () => {
     expect(home.events.humidity).not.toContain('sensor.owm_feuchte')
   })
 
+  it('leaves the humidity in a fridge out, not the room\'s own', async () => {
+    const hass = createHass(true) as any
+    const sensor = (id: string, name: string) => {
+      hass.states[id] = { entity_id: id, state: '80', attributes: { device_class: 'humidity', unit_of_measurement: '%', friendly_name: name } }
+      hass.entities[id] = { entity_id: id, area_id: 'kuche' }
+    }
+    sensor('sensor.sbht_003c_6c67_humidity', 'Thermometer Kühlschrank Luftfeuchtigkeit')
+    sensor('sensor.kuche_luftfeuchte_neu', 'Küche Luftfeuchtigkeit')
+    const { views } = await generateDashboard({ type: 'custom:harmony-strategy' }, hass)
+    const home = statusBars(views.filter(v => v.path === 'home'))[0]
+    expect(home.events.humidity).toContain('sensor.kuche_luftfeuchte_neu')
+    expect(home.events.humidity).not.toContain('sensor.sbht_003c_6c67_humidity')
+  })
+
   it('drops what is hidden for everyone', async () => {
     const { views } = await generateDashboard({ type: 'custom:harmony-strategy', hide_chips: ['waste', 'co2', 'window_heat'] }, createHass(true))
     const home = statusBars(views.filter(v => v.path === 'home'))[0]

@@ -344,6 +344,13 @@ function climateReading(climates: HassEntity[], attribute: string, unit: string)
   return undefined
 }
 
+/**
+ * Without petrol stations: Tankerkönig tells whether one is open for business with the same class as a window
+ * contact, but nothing in the house stands open then.
+ */
+export const withoutStations = (hass: HomeAssistant, entities: HassEntity[]) =>
+  entities.filter(e => hass.entities[e.entity_id]?.platform !== 'tankerkoenig')
+
 /** Words for a sensor that sits in an appliance or outdoors */
 export const ELSEWHERE = /k(ü|ue|u)hlschrank|gefrier|tiefk(ü|ue|u)hl|fridge|freezer|refrigerator|au(ß|ss)en|outdoor|outside/i
 
